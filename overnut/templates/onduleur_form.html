@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import errors_box, select %}
+{% from "_schemas.html" import retour %}
 {% block title %}{{ "Modifier" if v.id else "Ajouter" }} un onduleur{% endblock %}
 {% block content %}
+{{ retour("/onduleurs/%s" % v.id, "à l'onduleur") if v.id else retour("/", "au tableau de bord") }}
 <h1>{{ "Modifier" if v.id else "Ajouter" }} un onduleur</h1>
 {{ errors_box(errors) }}
 <form method="post" class="form" autocomplete="off">

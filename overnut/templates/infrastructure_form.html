@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import errors_box, select %}
+{% from "_schemas.html" import retour %}
 {% block title %}Infrastructure{% endblock %}
 {% block content %}
+{{ retour("/infrastructures/%s" % c.id, "à " ~ c.name) if c else retour("/infrastructures", "aux infrastructures") }}
 <h1>{{ "Modifier" if c else "Ajouter" }} une infrastructure</h1>
 {{ errors_box(errors) }}
 <form method="post" class="form">

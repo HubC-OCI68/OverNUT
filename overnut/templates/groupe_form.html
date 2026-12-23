@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import errors_box %}
+{% from "_schemas.html" import retour %}
 {% block title %}Groupe de VM{% endblock %}
 {% block content %}
+{{ retour("/infrastructures/%s" % c.id, "à " ~ c.name) }}
 <h1>{{ "Modifier" if old else "Ajouter" }} un groupe de VM</h1>
 {{ errors_box(errors) }}
 <form method="post" class="form">

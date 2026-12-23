@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% include "_icones.html" %}
 <div class="title"><h1>Tableau de bord</h1>{% if user.is_admin %}<a class="button" href="/onduleurs/ajouter">Ajouter un onduleur</a>{% endif %}</div>
 <p id="offline" class="error" role="alert" hidden>OverNUT ne répond plus. Les valeurs affichées ne sont plus à jour.</p>
 <div data-refresh="/fragments/tableau">{% include "_tableau.html" %}</div>

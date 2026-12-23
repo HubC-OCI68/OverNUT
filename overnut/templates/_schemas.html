@@ -1,0 +1,51 @@
+{% macro icone(nom) %}<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-{{ nom }}"/></svg>{% endmacro %}
+
+{% macro retour(url, libelle) %}<p class="back"><a href="{{ url }}"><span aria-hidden="true">←</span> Retour {{ libelle }}</a></p>{% endmacro %}
+
+{% macro wire(d, active) %}
+{% if active %}<path class="wire-edge" d="{{ d }}"/><path class="wire on" d="{{ d }}"/><path class="wire-move" d="{{ d }}"/>
+{% else %}<path class="wire" d="{{ d }}"/>{% endif %}
+{% endmacro %}
+
+{# Schéma d'un onduleur : entrée, redresseur, batterie, ondulateur, by-pass et sorties. #}
+{% macro flux(f) %}
+{% set net = f.mode == "secteur" %}{% set bat = f.mode == "batterie" %}{% set byp = f.mode == "bypass" %}
+{% set known = f.mode != "inconnu" %}
+{% set last = 40 + 32 * (f.sorties | length - 1) %}
+<svg class="flow" viewBox="0 0 380 {{ [182, last + 24] | max }}" role="img" aria-label="{{ f.texte }}">
+  {# Les chemins inactifs d'abord : les actifs passent dessus. #}
+  {% for wanted in (false, true) %}
+  {% for d, active in [
+    ("M28 40H48", net or byp), ("M48 40H78", net), ("M114 40H146", net), ("M146 40H178", net or bat),
+    ("M214 40H238", net or bat), ("M238 40H256", net or bat or byp),
+    ("M48 40V150H128", byp), ("M164 150H238V40", byp),
+    ("M146 40V82" if f.batterie == "charge" else "M146 82V40", f.batterie != "repos"),
+  ] if active == wanted %}{{ wire(d, active) }}{% endfor %}
+  {% for s in f.sorties %}{% if s.active == wanted %}{{ wire("M256 40V%sH270" % (40 + 32 * loop.index0), s.active) }}{% endif %}{% endfor %}
+  {% endfor %}
+  <path class="arrow{{ ' on' if net or byp }}" d="M12 31l18 9-18 9z"/>
+  <text x="6" y="18">Entrée{% if f.tension_entree is not none %} {{ f.tension_entree | nombre("V") }}{% endif %}</text>
+  <g class="block{{ ' on' if net }}"><rect x="78" y="22" width="36" height="36" rx="5"/><path d="M82 54l28-28M84 33q3-5 6 0t6 0M97 46h11M97 51h11"/></g>
+  <text x="96" y="73" text-anchor="middle">Redresseur</text>
+  <g class="block{{ ' alert' if f.surcharge else ' on' if net or bat }}"><rect x="178" y="22" width="36" height="36" rx="5"/><path d="M182 54l28-28M184 32h11M184 37h11M196 48q3-5 6 0t6 0"/></g>
+  <text x="196" y="73" text-anchor="middle">Ondulateur</text>
+  <g class="block{{ ' alert' if f.batterie_en_defaut else ' on' if known }}"><rect x="128" y="82" width="36" height="36" rx="5"/><path d="M134 95h24v14h-24zM138 95v-3h4v3M150 95v-3h4v3M137 102h6M149 102h6M152 99v6"/></g>
+  <text x="170" y="98">Batterie</text>
+  <text x="170" y="113">{{ f.charge | nombre("%") }}</text>
+  <g class="block{{ ' on' if byp }}"><rect x="128" y="132" width="36" height="36" rx="5"/><path d="M132 150h9M151 150h9M141 143v14l10-7zM151 143v14"/></g>
+  <text x="122" y="168" text-anchor="end">By-pass</text>
+  {% for s in f.sorties %}{% set y = 40 + 32 * loop.index0 %}
+  <path class="arrow{{ ' on' if s.active }}" d="M268 {{ y - 9 }}l18 9-18 9z"/>
+  <text x="292" y="{{ y + 4 }}">{{ s.nom | truncate(14, true, "…") }}{% if loop.first and f.tension_sortie is not none %} {{ f.tension_sortie | nombre("V") }}{% endif %}</text>
+  {% endfor %}
+</svg>
+{% endmacro %}
+
+{% macro alimentation(etat) %}
+{%- if etat == "arret" %}<span class="chip critical">✕ Arrêt requis</span>
+{%- elif etat == "batterie" %}<span class="chip warning">⚡ Sur batterie</span>
+{%- elif etat == "reduite" %}<span class="chip warning">! Redondance réduite</span>
+{%- elif etat == "secteur" %}<span class="chip good">✓ Sur secteur</span>
+{%- elif etat == "aucun" %}<span class="chip">Sans onduleur</span>
+{%- else %}<span class="chip serious">? Alimentation inconnue</span>{% endif %}
+{% endmacro %}

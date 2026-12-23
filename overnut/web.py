@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ValidationError
 
-from . import __version__
+from . import __version__, dashboard
 from .auth import ROLES, SESSION_S, Auth, AuthError, User
 from .crypto import Vault
 from .db import Database
@@ -199,13 +199,23 @@ def create_app(settings: Settings) -> FastAPI:
 
     # Supervision
 
+    def overview(request: Request, template: str):
+        titles = {ups.id: ups.title for ups in db.list_ups()}
+        simulator = monitor.simulator
+        infras = [
+            dashboard.nodes(c, simulator.plans[i], simulator.inventories[i], monitor.live, titles)
+            for i, c in simulator.clusters.items()
+        ]
+        flows = {i: dashboard.flow(live) for i, live in monitor.live.items()}
+        return page(request, template, upses=current(), flows=flows, infras=infras, events=db.events(8))
+
     @app.get("/")
-    async def dashboard(request: Request, _: Reader):
-        return page(request, "tableau.html", upses=current(), events=db.events(8))
+    async def dashboard_page(request: Request, _: Reader):
+        return overview(request, "tableau.html")
 
     @app.get("/fragments/tableau")
     async def dashboard_fragment(request: Request, _: Reader):
-        return page(request, "_tableau.html", upses=current(), events=db.events(8))
+        return overview(request, "_tableau.html")
 
     @app.get("/journal")
     async def events_page(request: Request, _: Reader, avant: int | None = None):
@@ -215,9 +225,16 @@ def create_app(settings: Settings) -> FastAPI:
     async def ups_page(request: Request, _: Reader, ups_id: int):
         ups, live = find(ups_id), monitor.live.get(ups_id)
         return page(
-            request, "onduleur.html", ups=ups, u=view(live) if live else None, periods=list(PERIODS),
-            variables=sorted(live.variables.items()) if live else [],
+            request, "onduleur.html", ups=ups, u=view(live) if live else None, f=dashboard.flow(live) if live else None,
+            periods=list(PERIODS), variables=sorted(live.variables.items()) if live else [],
         )
+
+    @app.get("/fragments/onduleurs/{ups_id:int}")
+    async def ups_fragment(request: Request, _: Reader, ups_id: int):
+        find(ups_id)
+        live = monitor.live.get(ups_id)
+        return page(request, "_onduleur.html", u=view(live) if live else None,
+                    f=dashboard.flow(live) if live else None)
 
     @app.get("/api/onduleurs")
     async def api_list(_: Reader):

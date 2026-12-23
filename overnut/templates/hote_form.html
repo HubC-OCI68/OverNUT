@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import errors_box, select %}
+{% from "_schemas.html" import retour %}
 {% block title %}Hôte{% endblock %}
 {% block content %}
+{{ retour("/infrastructures/%s" % c.id, "à " ~ c.name) }}
 {% set keep %}{% if old %}<small>Laissez vide pour garder la valeur actuelle.</small>{% endif %}{% endset %}
 <h1>{{ "Modifier" if old else "Ajouter" }} un hôte</h1>
 {{ errors_box(errors) }}

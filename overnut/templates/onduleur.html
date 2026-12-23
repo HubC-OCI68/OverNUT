@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status %}
+{% from "_schemas.html" import retour %}
 {% block title %}{{ ups.title }}{% endblock %}
 {% block content %}
-<div class="title"><h1>{{ ups.title }}</h1>{% if u %}{{ status(u) }}{% else %}<span class="chip">Désactivé</span>{% endif %}
+{{ retour("/", "au tableau de bord") }}
+<div class="title"><h1>{{ ups.title }}</h1>
 {% if user.is_admin %}<a class="button" href="/onduleurs/{{ ups.id }}/modifier">Modifier</a>{% endif %}</div>
 <p class="muted">{{ ups.host }} · SNMP {{ ups.snmp_version }} · MIB {{ ups.mibs }}{% if u and u.modele %} · {{ u.modele }}{% endif %}</p>
-{% if u and u.erreur %}<div class="error" role="alert"><p>Aucune mesure : {{ u.erreur }}. Vérifiez l'adresse, les identifiants SNMP et la MIB.</p></div>{% endif %}
-<div class="title"><h2>Historique</h2>
+<p id="offline" class="error" role="alert" hidden>OverNUT ne répond plus. Les valeurs affichées ne sont plus à jour.</p>
+<div data-refresh="/fragments/onduleurs/{{ ups.id }}">{% include "_onduleur.html" %}</div>
+<div class="title history"><h2>Historique</h2>
 <div class="periods" role="group" aria-label="Période">{% for p in periods %}<button type="button" data-period="{{ p }}" aria-pressed="{{ 'true' if p == '24h' else 'false' }}">{{ p }}</button>{% endfor %}</div></div>
 <div id="charts" data-ups="{{ ups.id }}">
   <figure data-field="charge" data-unit="%" data-max="100"><figcaption>Charge de la batterie (%)</figcaption></figure>
