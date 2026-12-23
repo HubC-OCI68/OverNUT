@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "_macros.html" import events_table %}
+{% block title %}Journal{% endblock %}
+{% block content %}
+<h1>Journal</h1>
+{% if events %}{{ events_table(events) }}{% else %}<p class="muted">Aucun événement.</p>{% endif %}
+{% if events | length == 100 %}<p><a href="/journal?avant={{ events[-1].id }}">Événements plus anciens</a></p>{% endif %}
+{% endblock %}

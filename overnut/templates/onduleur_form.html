@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, select %}
+{% block title %}{{ "Modifier" if v.id else "Ajouter" }} un onduleur{% endblock %}
+{% block content %}
+<h1>{{ "Modifier" if v.id else "Ajouter" }} un onduleur</h1>
+{{ errors_box(errors) }}
+<form method="post" class="form" autocomplete="off">
+  <label>Identifiant <input name="name" value="{{ v.name or '' }}" required pattern="[A-Za-z0-9_\-]{1,32}"><small>Lettres sans accent, chiffres, tirets.</small></label>
+  <label>Nom affiché <input name="label" value="{{ v.label or '' }}" maxlength="80"></label>
+  <label>Adresse de la carte réseau <input name="host" value="{{ v.host or '' }}" required></label>
+  <label>Port <input name="port" type="number" min="1" max="65535" value="{{ v.port or 161 }}"></label>
+  <label>MIB {{ select("mibs", mibs.items(), v.mibs or "ietf") }}<small>Gardez RFC 1628 pour les cartes Eaton Network-MS, M2 et M3.</small></label>
+  <label>Version SNMP {{ select("snmp_version", [("v3", "SNMPv3"), ("v2c", "SNMPv2c (non chiffré)"), ("v1", "SNMPv1 (non chiffré)")], v.snmp_version or "v3") }}</label>
+  <fieldset data-snmp="v1 v2c"><legend>SNMPv1 et v2c</legend>
+    <p class="notice">Ces versions circulent en clair sur le réseau. Utilisez une communauté en lecture seule, et seulement si la carte ne gère pas SNMPv3.</p>
+    <label>Communauté <input name="community" type="password" autocomplete="new-password">{% if v.id %}<small>Laissez vide pour garder la valeur actuelle.</small>{% endif %}</label>
+  </fieldset>
+  <fieldset data-snmp="v3"><legend>SNMPv3</legend>
+    <label>Niveau de sécurité {{ select("sec_level", [("authPriv", "Authentification et chiffrement"), ("authNoPriv", "Authentification seule"), ("noAuthNoPriv", "Aucun")], v.sec_level or "authPriv") }}</label>
+    <label>Utilisateur <input name="sec_name" value="{{ v.sec_name or '' }}"></label>
+    <label>Protocole d'authentification {{ select("auth_protocol", auth_protocols, v.auth_protocol or "SHA256") }}<small>Choisissez les protocoles réglés sur la carte.</small></label>
+    <label>Mot de passe d'authentification <input name="auth_password" type="password" autocomplete="new-password">{% if v.id %}<small>Laissez vide pour garder la valeur actuelle.</small>{% endif %}</label>
+    <label>Protocole de chiffrement {{ select("priv_protocol", priv_protocols, v.priv_protocol or "AES") }}</label>
+    <label>Mot de passe de chiffrement <input name="priv_password" type="password" autocomplete="new-password">{% if v.id %}<small>Laissez vide pour garder la valeur actuelle.</small>{% endif %}</label>
+  </fieldset>
+  <label class="check"><input type="checkbox" name="enabled"{% if v.enabled %} checked{% endif %}> Surveiller cet onduleur</label>
+  <div class="actions"><button class="button">Enregistrer</button> <a href="{{ '/onduleurs/%s' % v.id if v.id else '/' }}">Annuler</a></div>
+</form>
+{% if v.id %}<form method="post" action="/onduleurs/{{ v.id }}/supprimer" data-confirm="Supprimer cet onduleur et tout son historique ?"><button class="link danger">Supprimer cet onduleur</button></form>{% endif %}
+{% endblock %}

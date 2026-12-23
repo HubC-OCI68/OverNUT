@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box %}
+{% block title %}Installation{% endblock %}
+{% block content %}
+<div class="narrow"><h1>Créer le premier compte</h1>
+<p>Le code d'installation est affiché dans les journaux du conteneur : <code>docker compose logs overnut</code></p>
+{{ errors_box([error] if error else []) }}
+<form method="post" class="form">
+  <label>Code d'installation <input name="code" required autofocus autocomplete="off"></label>
+  <label>Utilisateur <input name="username" value="{{ username or '' }}" required maxlength="64" autocomplete="username"></label>
+  <label>Mot de passe <input type="password" name="password" required minlength="12" autocomplete="new-password"><small>12 caractères au minimum.</small></label>
+  <div class="actions"><button class="button">Créer le compte administrateur</button></div>
+</form></div>
+{% endblock %}

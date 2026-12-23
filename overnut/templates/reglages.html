@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, select %}
+{% block title %}Réglages{% endblock %}
+{% block content %}
+<h1>Réglages</h1>
+{{ errors_box(errors) }}
+<h2>Seuils d'arrêt</h2>
+<p class="muted">Dans cette version, un seuil atteint produit une alerte critique. Aucun arrêt n'est lancé.</p>
+<form method="post" action="/reglages/seuils" class="form">
+  <label>Durée maximale sur batterie (secondes) <input type="number" name="max_battery_s" min="10" max="86400" value="{{ t.max_battery_s }}"></label>
+  <label>Charge minimale (%) <input type="number" name="min_charge" min="0" max="100" value="{{ t.min_charge }}"></label>
+  <label>Autonomie minimale (secondes) <input type="number" name="min_runtime_s" min="0" max="86400" value="{{ t.min_runtime_s }}"></label>
+  <label>Délai avant de déclarer un onduleur injoignable (secondes) <input type="number" name="comm_grace_s" min="5" max="3600" value="{{ t.comm_grace_s }}"></label>
+  <div class="actions"><button class="button">Enregistrer les seuils</button></div>
+</form>
+
+<h2>Alertes</h2>
+{% if results is defined %}
+<div class="notice" role="status">{% for name, error in results.items() %}<p>{{ name | capitalize }} : {{ "échec, " ~ error if error else "envoyé" }}</p>{% else %}<p>Aucun canal d'alerte n'est activé.</p>{% endfor %}</div>
+{% endif %}
+<form method="post" action="/reglages/alertes" class="form" autocomplete="off">
+  <fieldset><legend>Courriel</legend>
+    <label class="check"><input type="checkbox" name="email_enabled"{% if a.email_enabled %} checked{% endif %}> Activer</label>
+    <label>Serveur SMTP <input name="smtp_host" value="{{ a.smtp_host }}"></label>
+    <label>Port <input type="number" name="smtp_port" min="1" max="65535" value="{{ a.smtp_port }}"></label>
+    <label>Sécurité {{ select("smtp_security", [("starttls", "STARTTLS"), ("tls", "TLS"), ("aucune", "Aucune")], a.smtp_security) }}</label>
+    <label>Utilisateur <input name="smtp_user" value="{{ a.smtp_user }}"></label>
+    <label>Mot de passe <input type="password" name="smtp_password" autocomplete="new-password">{% if secrets_set.smtp_password %}<small>Enregistré. Laissez vide pour le garder.</small>{% endif %}</label>
+    <label>Expéditeur <input name="email_from" value="{{ a.email_from }}"></label>
+    <label>Destinataires <input name="email_to" value="{{ a.email_to }}"><small>Séparés par des virgules.</small></label>
+  </fieldset>
+  <fieldset><legend>Webhook</legend>
+    <label class="check"><input type="checkbox" name="webhook_enabled"{% if a.webhook_enabled %} checked{% endif %}> Activer</label>
+    <label>Adresse <input type="password" name="webhook_url" autocomplete="new-password">{% if secrets_set.webhook_url %}<small>Enregistrée. Laissez vide pour la garder.</small>{% endif %}</label>
+  </fieldset>
+  <fieldset><legend>Syslog (UDP)</legend>
+    <label class="check"><input type="checkbox" name="syslog_enabled"{% if a.syslog_enabled %} checked{% endif %}> Activer</label>
+    <label>Serveur <input name="syslog_host" value="{{ a.syslog_host }}"></label>
+    <label>Port <input type="number" name="syslog_port" min="1" max="65535" value="{{ a.syslog_port }}"></label>
+  </fieldset>
+  <div class="actions"><button class="button">Enregistrer les alertes</button></div>
+</form>
+<form method="post" action="/reglages/alertes/essai"><button class="link">Envoyer une alerte d'essai</button></form>
+
+<h2>Comptes</h2>
+<div class="scroll"><table><thead><tr><th>Utilisateur</th><th>Rôle</th><th></th></tr></thead><tbody>
+{% for account in users %}<tr><td>{{ account.username }}</td><td>{{ account.role }}</td>
+<td>{% if account.id != user.id %}<form method="post" action="/reglages/comptes/{{ account.id }}/supprimer" data-confirm="Supprimer ce compte ?"><button class="link danger">Supprimer</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<form method="post" action="/reglages/comptes" class="form" autocomplete="off">
+  <label>Nouvel utilisateur <input name="username" required maxlength="64"></label>
+  <label>Mot de passe <input type="password" name="password" required minlength="12" autocomplete="new-password"><small>12 caractères au minimum.</small></label>
+  <label>Rôle {{ select("role", roles, "lecture") }}</label>
+  <div class="actions"><button class="button">Créer le compte</button></div>
+</form>
+{% endblock %}

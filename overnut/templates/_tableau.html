@@ -1,0 +1,23 @@
+{% from "_macros.html" import status, events_table %}
+{% if upses %}
+<div class="cards">
+{% for u in upses %}
+<a class="card" href="/onduleurs/{{ u.id }}">
+  <div class="card-head"><h2>{{ u.titre }}</h2>{{ status(u) }}</div>
+  <p class="muted">{{ u.modele or u.erreur or u.nom }}</p>
+  <dl>
+    <div><dt>Charge</dt><dd>{{ u.charge | nombre('%') }}</dd></div>
+    <div><dt>Autonomie</dt><dd>{{ u.autonomie_s | duree }}</dd></div>
+    <div><dt>Puissance utilisée</dt><dd>{{ u.puissance | nombre('%') }}</dd></div>
+  </dl>
+  {% if u.sur_batterie_s is not none %}<p>Sur batterie depuis {{ u.sur_batterie_s | duree }}.{% if u.raison_arret %} Motif d'arrêt : {{ u.raison_arret }}.{% endif %}</p>{% endif %}
+  {% if u.batterie_a_remplacer %}<p>Batterie à remplacer.</p>{% endif %}
+  {% if u.surcharge %}<p>Onduleur en surcharge.</p>{% endif %}
+</a>
+{% endfor %}
+</div>
+{% else %}
+<div class="empty"><p>Aucun onduleur n'est configuré.</p></div>
+{% endif %}
+<h2>Derniers événements</h2>
+{% if events %}{{ events_table(events) }}{% else %}<p class="muted">Aucun événement.</p>{% endif %}
