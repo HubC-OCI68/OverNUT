@@ -4,10 +4,13 @@ import json
 import sqlite3
 import threading
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 from .crypto import Vault
 from .engine import State
+from .infra.models import Cluster
+from .infra.planner import DatacoreInfo, Inventory, Vm
 from .models import AlertSettings, ThresholdSettings, Ups
 
 SCHEMA = """
@@ -38,8 +41,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS clusters (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, config TEXT NOT NULL, inventory TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY, cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,
+  started REAL NOT NULL, finished REAL, status TEXT NOT NULL, reason TEXT NOT NULL, stages TEXT NOT NULL
+);
 """
 UPS_SECRETS = ("community", "auth_password", "priv_password")
+HOST_SECRETS = ("password", "dc_password")
 RETENTION_DAYS = 90
 
 
@@ -103,6 +114,66 @@ class Database:
 
     def delete_ups(self, ups_id: int) -> None:
         self.run("DELETE FROM ups WHERE id=?", ups_id)
+
+    # Infrastructures
+
+    def _cluster(self, row: sqlite3.Row) -> Cluster:
+        config = json.loads(row["config"])
+        for host in config["hosts"]:
+            for field in HOST_SECRETS:
+                host[field] = self.vault.decrypt(host[field])
+        return Cluster(id=row["id"], name=row["name"], **config)
+
+    def list_clusters(self) -> list[Cluster]:
+        return [self._cluster(r) for r in self.all("SELECT * FROM clusters ORDER BY name")]
+
+    def get_cluster(self, cluster_id: int) -> Cluster | None:
+        row = self.one("SELECT * FROM clusters WHERE id=?", cluster_id)
+        return self._cluster(row) if row else None
+
+    def save_cluster(self, cluster: Cluster) -> int:
+        config = cluster.model_dump(exclude={"id", "name"})
+        for host in config["hosts"]:
+            for field in HOST_SECRETS:
+                host[field] = self.vault.encrypt(host[field])
+        if cluster.id is None:
+            sql = "INSERT INTO clusters(name, config) VALUES (?, ?)"
+            return self.run(sql, cluster.name, json.dumps(config)).lastrowid
+        self.run("UPDATE clusters SET name=?, config=? WHERE id=?", cluster.name, json.dumps(config), cluster.id)
+        return cluster.id
+
+    def delete_cluster(self, cluster_id: int) -> None:
+        self.run("DELETE FROM clusters WHERE id=?", cluster_id)
+
+    def load_inventory(self, cluster_id: int) -> Inventory:
+        row = self.one("SELECT inventory FROM clusters WHERE id=?", cluster_id)
+        data = json.loads(row["inventory"]) if row else {}
+        if not data:
+            return Inventory()
+        data["vms"] = [Vm(**vm) for vm in data["vms"]]
+        data["datacore"] = {host: DatacoreInfo(**info) for host, info in data["datacore"].items()}
+        return Inventory(**data)
+
+    def save_inventory(self, cluster_id: int, inventory: Inventory) -> None:
+        self.run("UPDATE clusters SET inventory=? WHERE id=?", json.dumps(asdict(inventory)), cluster_id)
+
+    def save_run(self, run_id: int | None, cluster_id: int, started: float, finished: float | None, status: str,
+                 reason: str, stages: list[dict]) -> int:
+        values = (cluster_id, started, finished, status, reason, json.dumps(stages))
+        if run_id is None:
+            sql = "INSERT INTO runs(cluster_id, started, finished, status, reason, stages) VALUES (?, ?, ?, ?, ?, ?)"
+            return self.run(sql, *values).lastrowid
+        self.run("UPDATE runs SET cluster_id=?, started=?, finished=?, status=?, reason=?, stages=? WHERE id=?",
+                 *values, run_id)
+        return run_id
+
+    def runs(self, cluster_id: int, limit: int = 20) -> list[dict]:
+        rows = self.all("SELECT * FROM runs WHERE cluster_id=? ORDER BY id DESC LIMIT ?", cluster_id, limit)
+        return [dict(r) | {"stages": json.loads(r["stages"])} for r in rows]
+
+    def get_run(self, run_id: int) -> dict | None:
+        row = self.one("SELECT * FROM runs WHERE id=?", run_id)
+        return dict(row) | {"stages": json.loads(row["stages"])} if row else None
 
     # État et historique
 

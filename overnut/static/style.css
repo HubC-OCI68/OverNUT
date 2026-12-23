@@ -48,7 +48,7 @@ td time { white-space: nowrap; }
 .form .check { display: flex; align-items: center; gap: .5rem; }
 .form fieldset { display: grid; gap: 1rem; border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
 [hidden] { display: none !important; }
-input:not([type=checkbox]), select { width: 100%; padding: .5rem; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+input:not([type=checkbox]), select, textarea { width: 100%; padding: .5rem; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
 .actions { display: flex; align-items: center; gap: 1rem; }
 .error, .notice { border: 1px solid var(--axis); border-left: 6px solid var(--critical); border-radius: 6px; padding: .6rem .9rem; margin: 0 0 1rem; background: var(--surface); }
 .notice { border-left-color: var(--warning); }
@@ -69,3 +69,6 @@ svg text { fill: var(--muted); font-size: 12px; }
 .cross { stroke: var(--muted); }
 .tooltip { position: absolute; top: .5rem; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: .25rem .5rem; font-size: .875rem; white-space: nowrap; }
 details { margin-top: 1rem; } summary { cursor: pointer; margin-bottom: .5rem; }
+.section { margin: 2rem 0 .75rem; } .section > :last-child:not(:first-child) { margin-left: 0; }
+.problems { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.inline { display: inline; }

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Infrastructures{% endblock %}
+{% block content %}
+<div class="title"><h1>Infrastructures</h1>{% if user.is_admin %}<a class="button" href="/infrastructures/ajouter">Ajouter une infrastructure</a>{% endif %}</div>
+{% if items %}<div class="cards">{% for c, plan in items %}
+<a class="card" href="/infrastructures/{{ c.id }}"><div class="card-head"><h2>{{ c.name }}</h2>
+{% if plan.blocked %}<span class="chip critical">✕ À corriger</span>{% elif plan.problems %}<span class="chip warning">! À vérifier</span>{% else %}<span class="chip good">✓ Plan prêt</span>{% endif %}</div>
+<dl><div><dt>Type</dt><dd>{{ kinds[c.kind] }}</dd></div><div><dt>Hôtes</dt><dd>{{ c.hosts | length }}</dd></div><div><dt>Durée maximale</dt><dd>{{ plan.duration_s | duree }}</dd></div></dl></a>
+{% endfor %}</div>{% else %}<div class="empty"><p>Aucune infrastructure n'est configurée.</p></div>{% endif %}
+{% endblock %}

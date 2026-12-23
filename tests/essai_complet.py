@@ -68,12 +68,23 @@ def main() -> None:
     def happened(kind: str) -> bool:
         return any(e["kind"] == kind for e in http.get("/api/evenements").json())
 
+    http.post("/infrastructures/ajouter", data={"name": "Essai", "kind": "vsphere"})
+    esxi = {"name": "ESXi", "address": "esxi", "username": "u", "password": "p", "ups_ids": "1"}
+    http.post("/infrastructures/1/hotes/ajouter", data=esxi)
+    shown = wait("certificat ESXi inconnu signalé",
+                 lambda: re.search(r"enregistrez-la : ([0-9A-F:]{95})", http.get("/infrastructures/1").text))
+    http.post("/infrastructures/1/hotes/ESXi/modifier", data=esxi | {"fingerprint": shown.group(1)})
+    limits = {"name": "Essai", "vm_timeout_s": 10, "datacore_timeout_s": 10, "host_timeout_s": 10}
+    http.post("/infrastructures/1/modifier", data=limits)
+    wait("inventaire ESXi lu", lambda: "ha-host_VM0" in http.get("/infrastructures/1").text)
+
     found = wait("lecture SNMPv3 (RFC 1628)", lambda: state()["etat"] == "secteur" and state())
     assert found["modele"] == "OverNUT Simulateur 3000" and found["puissance"] == 35, found
     compose("exec", "-T", "simulateur", "ups-sim", "panne", "60", "60")
     wait("passage sur batterie", lambda: state()["etat"] == "batterie")
     wait("condition d'arrêt atteinte", lambda: state()["arret_requis"])
     print("    motif :", state()["raison_arret"])
+    wait("simulation d'arrêt déroulée", lambda: happened("simulation_fin"))
     wait("batterie faible", lambda: happened("batterie_faible"), 120)
     compose("exec", "-T", "simulateur", "ups-sim", "retour")
     wait("retour du courant", lambda: state()["etat"] == "secteur" and not state()["arret_requis"])

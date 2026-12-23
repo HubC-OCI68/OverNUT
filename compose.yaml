@@ -37,6 +37,14 @@ services:
     profiles: [essai]
     networks: [externe]
 
+  # Faux hôte ESXi, pour essayer les simulations d'arrêt
+  esxi:
+    image: vmware/vcsim:latest
+    command: ["-esx", "-l", "0.0.0.0:443"]
+    user: "0"
+    profiles: [essai]
+    networks: [externe]
+
 networks:
   interne:
     internal: true

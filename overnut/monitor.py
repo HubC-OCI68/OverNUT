@@ -3,12 +3,13 @@
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import engine, nutconf
 from .alerts import Alerter
 from .db import Database
 from .engine import Event, Reading, State, Thresholds
+from .infra.simulation import Simulator
 from .models import Ups
 from .nutclient import NutClient, NutError
 from .settings import Settings
@@ -64,6 +65,7 @@ class Monitor:
         self.settings, self.db = settings, db
         self.alerter = Alerter(db.alerts, self._alert_failed)
         self.live: dict[int, Live] = {}
+        self.simulator = Simulator(db, self.publish)
         self.last_poll: float | None = None
         self._last_purge = float("-inf")
         self._lock = asyncio.Lock()
@@ -97,6 +99,7 @@ class Monitor:
         while True:
             try:
                 await self.poll()
+                self.simulator.refresh_if_old()
             except Exception:
                 log.exception("erreur de collecte")
             await asyncio.sleep(self.settings.poll_interval)
@@ -108,7 +111,10 @@ class Monitor:
             limits = Thresholds(**self.db.thresholds().model_dump())
             for live in targets:
                 if self.live.get(live.ups.id) is live:
-                    self._update(live, limits)
+                    # L'autonomie doit couvrir la séquence d'arrêt, en plus de la marge réglée.
+                    needed = self.simulator.duration_for(live.ups.id)
+                    self._update(live, replace(limits, min_runtime_s=limits.min_runtime_s + needed))
+            self.simulator.tick({ups_id: live.state for ups_id, live in self.live.items()}, time.monotonic())
             self.last_poll = time.monotonic()
             if self.last_poll - self._last_purge > PURGE_S:
                 self.db.purge()

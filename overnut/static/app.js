@@ -34,16 +34,19 @@ for (const form of document.querySelectorAll("form[data-confirm]")) {
   });
 }
 
-const version = document.getElementById("snmp_version");
-if (version) {
+// Affiche les champs utiles au choix fait dans une liste : data-snmp="v1 v2c" suit #snmp_version.
+function follow(select, key) {
+  if (!select) return;
   const update = () => {
-    for (const set of document.querySelectorAll("[data-snmp]")) {
-      set.hidden = !set.dataset.snmp.split(" ").includes(version.value);
+    for (const part of document.querySelectorAll(`[data-${key}]`)) {
+      part.hidden = !part.dataset[key].split(" ").includes(select.value);
     }
   };
-  version.addEventListener("change", update);
+  select.addEventListener("change", update);
   update();
 }
+follow(document.getElementById("snmp_version"), "snmp");
+follow(document.getElementById("datacore"), "datacore");
 
 // Courbes d'historique.
 const W = 560, H = 200, LEFT = 40, RIGHT = 12, TOP = 10, BOTTOM = 24;

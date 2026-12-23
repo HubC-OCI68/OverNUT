@@ -27,3 +27,20 @@
 {% for key, label in options %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
 </select>
 {% endmacro %}
+
+{% macro problems_list(problems) %}
+{% if problems %}<ul class="problems">{% for p in problems %}<li><span class="chip {{ 'critical' if p.level == 'bloquant' else 'warning' }}">{{ p.level }}</span> {{ p.message }}</li>{% endfor %}</ul>
+{% else %}<p>Aucun problème détecté.</p>{% endif %}
+{% endmacro %}
+
+{% macro stages_table(stages, run=false) %}
+<div class="scroll"><table>
+<thead><tr><th>N°</th><th>Étape</th><th>Cibles</th><th>Délai maximal</th>{% if run %}<th>État</th>{% endif %}</tr></thead>
+<tbody>
+{% for s in stages %}
+<tr><td>{{ loop.index }}</td><td>{{ s.title }}{% if s.irreversible %}<br><small>Sans retour possible</small>{% endif %}</td>
+<td>{% for a in s.actions %}<div>{{ a.target }}{% if a.host and a.host != a.target %} <small>sur {{ a.host }}</small>{% endif %}{% if a.note %} <small>({{ a.note }})</small>{% endif %}</div>{% endfor %}</td>
+<td>{{ s.timeout_s | duree }}</td>{% if run %}<td>{{ s.status }}{% if s.ts %}<br><small><time datetime="{{ s.ts | utc }}">{{ s.ts | utc }}</time></small>{% endif %}</td>{% endif %}</tr>
+{% endfor %}
+</tbody></table></div>
+{% endmacro %}

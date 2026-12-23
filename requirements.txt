@@ -2,5 +2,7 @@ cryptography==51.0.1
 fastapi==0.168.4
 httpx==0.29.0
 Jinja2==3.1.6
+pypsrp==0.10.0
 python-multipart==0.0.37
+pyvmomi==9.1.2.0
 uvicorn==0.58.0

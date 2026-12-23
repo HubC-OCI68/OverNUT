@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, select %}
+{% block title %}Infrastructure{% endblock %}
+{% block content %}
+<h1>{{ "Modifier" if c else "Ajouter" }} une infrastructure</h1>
+{{ errors_box(errors) }}
+<form method="post" class="form">
+  <label>Nom <input name="name" value="{{ v.name or '' }}" required maxlength="80"></label>
+  {% if not c %}<label>Type {{ select("kind", kinds.items(), v.kind) }}</label>{% endif %}
+  {% if not c or c.kind == "hyperv" %}<label class="check"><input type="checkbox" name="failover_cluster"{% if v.failover_cluster %} checked{% endif %}> Cluster Windows (Hyper-V seulement)</label>{% endif %}
+  {% if c %}
+  <label>Hôte arrêté en dernier <select name="last_host"><option value="">À choisir</option>{% for h in c.hosts %}<option{% if h.name == v.last_host %} selected{% endif %}>{{ h.name }}</option>{% endfor %}</select><small>Avec DataCore, il porte le serveur DataCore arrêté en dernier.</small></label>
+  {% endif %}
+  <label>VM qui porte OverNUT <input name="overnut_vm" value="{{ v.overnut_vm or '' }}"><small>Laissez vide si OverNUT tourne sur une machine tierce. Sinon, cette VM doit être sur l'hôte arrêté en dernier et sur un stockage local.</small></label>
+  <label>VM d'infrastructure <textarea name="infra_vms" rows="4">{{ (v.infra_vms or []) | join("\n") }}</textarea><small>Une par ligne, arrêtées une par une après les autres : vCenter, puis contrôleurs de domaine.</small></label>
+  <label>Délai d'arrêt d'une VM (secondes) <input type="number" name="vm_timeout_s" min="10" max="7200" value="{{ v.vm_timeout_s or 300 }}"></label>
+  <label class="check"><input type="checkbox" name="vm_force"{% if v.vm_force %} checked{% endif %}> Forcer l'arrêt des VM sans groupe après ce délai</label>
+  <label>Délai d'arrêt d'un serveur DataCore (secondes) <input type="number" name="datacore_timeout_s" min="10" max="7200" value="{{ v.datacore_timeout_s or 600 }}"></label>
+  <label>Délai d'arrêt d'un hôte (secondes) <input type="number" name="host_timeout_s" min="10" max="7200" value="{{ v.host_timeout_s or 600 }}"></label>
+  <div class="actions"><button class="button">Enregistrer</button> <a href="/infrastructures{{ '/%s' % c.id if c else '' }}">Annuler</a></div>
+</form>
+{% if c %}<form method="post" action="/infrastructures/{{ c.id }}/supprimer" data-confirm="Supprimer cette infrastructure et ses simulations ?"><button class="link danger">Supprimer cette infrastructure</button></form>{% endif %}
+{% endblock %}

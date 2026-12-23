@@ -5,11 +5,11 @@
 <h1>Réglages</h1>
 {{ errors_box(errors) }}
 <h2>Seuils d'arrêt</h2>
-<p class="muted">Dans cette version, un seuil atteint produit une alerte critique. Aucun arrêt n'est lancé.</p>
+<p class="muted">Dans cette version, un seuil atteint produit une alerte critique et une simulation d'arrêt. Aucun arrêt n'est lancé.</p>
 <form method="post" action="/reglages/seuils" class="form">
   <label>Durée maximale sur batterie (secondes) <input type="number" name="max_battery_s" min="10" max="86400" value="{{ t.max_battery_s }}"></label>
   <label>Charge minimale (%) <input type="number" name="min_charge" min="0" max="100" value="{{ t.min_charge }}"></label>
-  <label>Autonomie minimale (secondes) <input type="number" name="min_runtime_s" min="0" max="86400" value="{{ t.min_runtime_s }}"></label>
+  <label>Marge d'autonomie (secondes) <input type="number" name="min_runtime_s" min="0" max="86400" value="{{ t.min_runtime_s }}"><small>S'ajoute à la durée de la séquence d'arrêt.</small></label>
   <label>Délai avant de déclarer un onduleur injoignable (secondes) <input type="number" name="comm_grace_s" min="5" max="3600" value="{{ t.comm_grace_s }}"></label>
   <div class="actions"><button class="button">Enregistrer les seuils</button></div>
 </form>

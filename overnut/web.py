@@ -7,6 +7,7 @@ import logging
 import sqlite3
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -21,6 +22,7 @@ from .auth import ROLES, SESSION_S, Auth, AuthError, User
 from .crypto import Vault
 from .db import Database
 from .engine import INFO, minutes
+from .infra import web as infra_web
 from .models import AUTH_PROTOCOLS, MIBS, PRIV_PROTOCOLS, AlertSettings, ThresholdSettings, Ups
 from .monitor import Live, Monitor
 from .settings import Settings
@@ -79,6 +81,8 @@ def create_app(settings: Settings) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         monitor.reload()
+        monitor.simulator.reload()
+        monitor.simulator.close_interrupted()
         if auth.setup_code:
             log.warning("Premier démarrage. Code d'installation : %s", auth.setup_code)
         task = asyncio.create_task(monitor.run())
@@ -86,6 +90,7 @@ def create_app(settings: Settings) -> FastAPI:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        await monitor.simulator.close()
         await monitor.alerter.close()
         db.close()
 
@@ -281,6 +286,8 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/onduleurs/{ups_id:int}/supprimer")
     async def delete(user: Admin, ups_id: int):
         ups = find(ups_id)
+        if users := [c.name for c in db.list_clusters() if any(ups_id in h.ups_ids for h in c.hosts)]:
+            raise HTTPException(409, f"Cet onduleur alimente des hôtes de : {', '.join(users)}. Retirez-le d'abord.")
         db.delete_ups(ups_id)
         journal(user, f"Suppression de l'onduleur « {ups.title} ».")
         monitor.reload()
@@ -347,4 +354,8 @@ def create_app(settings: Settings) -> FastAPI:
         journal(user, "Compte supprimé.")
         return go("/reglages")
 
+    infra_web.register(app, SimpleNamespace(
+        db=db, monitor=monitor, page=page, go=go, form_of=form_of, journal=journal, errors_of=errors_of,
+        Reader=Reader, Admin=Admin,
+    ))
     return app

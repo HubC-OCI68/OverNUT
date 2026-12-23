@@ -3,8 +3,8 @@
 OverNUT surveille des onduleurs en SNMP et prépare l'arrêt ordonné d'infrastructures virtualisées
 (vSphere, Hyper-V, Proxmox, XCP-NG), avec prise en charge de DataCore SANsymphony.
 
-**Version 0.1 : supervision seule.** Un seuil atteint produit une alerte critique. OverNUT n'arrête encore
-aucune VM ni aucun hôte.
+**Version 0.2 : supervision et simulation.** Un seuil atteint produit une alerte critique et déroule la séquence
+d'arrêt en simulation. OverNUT n'arrête encore aucune VM ni aucun hôte : le code ne contient aucune commande d'arrêt.
 
 ## Ce qui fonctionne
 
@@ -13,6 +13,8 @@ aucune VM ni aucun hôte.
 - Tableau de bord, historique de 90 jours, journal.
 - Seuils : durée sur batterie, charge, autonomie, batterie faible, perte de communication.
 - Alertes par courriel, webhook et syslog.
+- Calcul de la séquence d'arrêt pour vSphere et Hyper-V, avec DataCore, et contrôle quotidien du plan.
+- Simulation à la demande, ou déclenchée par une vraie coupure.
 - Comptes avec rôle lecture ou administration, HTTPS, secrets chiffrés.
 
 ## Installation
@@ -35,6 +37,21 @@ Gardez une copie de `secrets/overnut.key` : sans elle, les données enregistrée
 Dans un cluster DataCore, placez la VM qui porte OverNUT sur un stockage local de l'hôte, jamais sur un disque
 virtuel DataCore.
 
+## Préparer un plan d'arrêt
+
+1. Dans « Infrastructures », ajoutez votre cluster, puis chaque hôte avec les onduleurs qui l'alimentent.
+2. Au premier essai, OverNUT affiche l'empreinte du certificat de l'hôte. Comparez-la, puis enregistrez-la.
+3. Choisissez l'hôte arrêté en dernier. Avec DataCore, c'est celui du dernier serveur DataCore.
+4. Corrigez les problèmes signalés, puis lancez « Simuler l'arrêt complet ».
+
+| Cible | Accès nécessaire |
+| --- | --- |
+| ESXi | Compte local en lecture seule, HTTPS 443. OverNUT parle à chaque hôte ESXi, pas à vCenter. |
+| Hyper-V | WinRM en HTTPS 5986, compte membre de « Administrateurs Hyper-V » et « Utilisateurs de gestion à distance ». |
+| DataCore | WinRM en HTTPS 5986 sur le serveur DataCore, compte autorisé dans SANsymphony. |
+
+Les droits exacts pour Hyper-V et DataCore restent à confirmer sur maquette.
+
 ## Essayer sans onduleur
 
 ```sh
@@ -48,6 +65,8 @@ Ajoutez un onduleur avec l'adresse `simulateur`, l'utilisateur `essai`, l'authen
 docker compose exec simulateur ups-sim panne 80 10   # coupure à 80 % de charge, perte de 10 % par minute
 docker compose exec simulateur ups-sim retour        # retour du courant
 ```
+
+Un faux hôte ESXi est aussi disponible à l'adresse `esxi`, avec n'importe quel compte.
 
 ## Architecture
 
@@ -68,8 +87,8 @@ d'état est vu en 15 secondes environ.
 
 ```sh
 pip install -r requirements-dev.txt
-ruff check . && pytest
-docker compose --profile essai build && python tests/essai_complet.py   # essai complet, 3 minutes environ
+ruff check . && pytest   # les essais de connecteurs demandent les images vmware/vcsim et mcr.microsoft.com/powershell
+docker compose --profile essai build && python tests/essai_complet.py   # essai complet, 4 minutes environ
 ```
 
 ## Licences

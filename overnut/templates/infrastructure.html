@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import problems_list, stages_table %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block content %}
+{% set base = "/infrastructures/%s" % c.id %}
+<div class="title"><h1>{{ c.name }}</h1><span class="chip">{{ kinds[c.kind] }}</span>{% if user.is_admin %}<a class="button" href="{{ base }}/modifier">Modifier</a>{% endif %}</div>
+
+<h2>Contrôle du plan</h2>
+{{ problems_list(plan.problems) }}
+<p class="muted">{% if refreshing %}Lecture de l'inventaire en cours, rechargez la page dans un instant.{% elif inventory.ts %}Inventaire lu le <time datetime="{{ inventory.ts | utc }}">{{ inventory.ts | utc }}</time> : {{ inventory.vms | length }} VM. Il est relu chaque jour.{% endif %}</p>
+{% if user.is_admin and c.hosts %}<form method="post" action="{{ base }}/inventaire"><button class="link">Relire l'inventaire</button></form>{% endif %}
+
+<h2>Séquence d'arrêt prévue</h2>
+{% if plan.stages %}{{ stages_table(plan.stages) }}
+<p>Durée maximale : {{ plan.duration_s | duree }}. {% if c.overnut_vm %}OverNUT tourne dans la VM {{ c.overnut_vm }}.{% else %}OverNUT tourne sur une machine tierce.{% endif %}</p>
+{% if user.is_admin %}<form method="post" action="{{ base }}/simuler"><button class="button">Simuler l'arrêt complet</button> <span class="muted">Aucun ordre n'est envoyé aux hôtes.</span></form>{% endif %}
+{% else %}<p class="muted">Ajoutez des hôtes pour calculer la séquence.</p>{% endif %}
+
+<div class="title section"><h2>Hôtes</h2>{% if user.is_admin %}<a href="{{ base }}/hotes/ajouter">Ajouter un hôte</a>{% endif %}</div>
+{% if c.hosts %}<div class="scroll"><table><thead><tr><th>Hôte</th><th>Adresse</th><th>Onduleurs</th><th>DataCore</th><th></th></tr></thead><tbody>
+{% for h in c.hosts %}<tr><td>{{ h.name }}{% if h.name == c.last_host %}<br><small>Arrêté en dernier</small>{% endif %}</td><td>{{ h.address }}</td>
+<td>{% for i in h.ups_ids %}{{ ups_names.get(i, "supprimé") }}{% if not loop.last %}, {% endif %}{% else %}Aucun{% endfor %}{% if h.ups_ids | length > 1 %}<br><small>{{ h.min_ups }} sain(s) au minimum</small>{% endif %}</td>
+<td>{% if h.datacore == "non" %}Non{% else %}{{ h.dc_vm or "Oui" }}{% set d = inventory.datacore.get(h.name) %}{% if d and not d.error %}<br><small>État : {{ d.state }}, cache : {{ d.cache }}</small>{% endif %}{% endif %}</td>
+<td>{% if user.is_admin %}<a href="{{ base }}/hotes/{{ h.name | urlencode }}/modifier">Modifier</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="muted">Aucun hôte.</p>{% endif %}
+
+<div class="title section"><h2>Groupes de VM</h2>{% if user.is_admin %}<a href="{{ base }}/groupes/ajouter">Ajouter un groupe</a>{% endif %}</div>
+<p class="muted">Les VM sans groupe s'arrêtent d'abord. Viennent ensuite les groupes, dans cet ordre, puis les VM d'infrastructure.</p>
+{% if c.groups %}<div class="scroll"><table><thead><tr><th>Groupe</th><th>VM</th><th>Délai</th><th></th></tr></thead><tbody>
+{% for g in c.groups %}<tr><td>{{ g.name }}</td><td>{{ g.vms | join(", ") }}</td><td>{{ g.timeout_s | duree }}{% if g.force %}<br><small>puis arrêt forcé</small>{% endif %}</td>
+<td>{% if user.is_admin %}<a href="{{ base }}/groupes/{{ g.name | urlencode }}/modifier">Modifier</a>{% if not loop.first %} <form class="inline" method="post" action="{{ base }}/groupes/{{ g.name | urlencode }}/monter"><button class="link">Monter</button></form>{% endif %}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% if c.infra_vms %}<p>VM d'infrastructure, dans l'ordre : {{ c.infra_vms | join(", ") }}.</p>{% endif %}
+
+<h2>Simulations</h2>
+{% if runs %}<div class="scroll"><table><thead><tr><th>Début</th><th>Déclencheur</th><th>État</th><th></th></tr></thead><tbody>
+{% for r in runs %}<tr><td><time datetime="{{ r.started | utc }}">{{ r.started | utc }}</time></td><td>{{ r.reason }}</td><td>{{ r.status }}</td><td><a href="/simulations/{{ r.id }}">Voir</a></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="muted">Aucune simulation.</p>{% endif %}
+{% endblock %}

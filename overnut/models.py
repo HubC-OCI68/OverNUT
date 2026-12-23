@@ -28,6 +28,17 @@ PRIV_PROTOCOLS = ("AES", "AES192", "AES256", "DES")
 _HOSTNAME = re.compile(r"(?!-)[A-Za-z0-9_-]{1,63}(?:\.[A-Za-z0-9_-]{1,63})*")
 
 
+def normalize_host(value: str) -> str:
+    value = value.strip()
+    try:
+        address = ipaddress.ip_address(value.strip("[]"))
+    except ValueError:
+        if len(value) <= 253 and _HOSTNAME.fullmatch(value):
+            return value
+        raise ValueError("adresse IP ou nom d'hôte invalide") from None
+    return f"[{address}]" if address.version == 6 else str(address)
+
+
 class Ups(BaseModel):
     id: int | None = None
     name: str = Field(pattern=r"^[A-Za-z0-9_-]{1,32}$")
@@ -49,17 +60,7 @@ class Ups(BaseModel):
     def title(self) -> str:
         return self.label or self.name
 
-    @field_validator("host")
-    @classmethod
-    def _host(cls, value: str) -> str:
-        value = value.strip()
-        try:
-            address = ipaddress.ip_address(value)
-        except ValueError:
-            if len(value) <= 253 and _HOSTNAME.fullmatch(value):
-                return value
-            raise ValueError("adresse IP ou nom d'hôte invalide") from None
-        return f"[{address}]" if address.version == 6 else str(address)
+    _host = field_validator("host")(normalize_host)
 
     @field_validator("mibs")
     @classmethod

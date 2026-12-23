@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, select %}
+{% block title %}Hôte{% endblock %}
+{% block content %}
+{% set keep %}{% if old %}<small>Laissez vide pour garder la valeur actuelle.</small>{% endif %}{% endset %}
+<h1>{{ "Modifier" if old else "Ajouter" }} un hôte</h1>
+{{ errors_box(errors) }}
+<form method="post" class="form" autocomplete="off">
+  <label>Nom <input name="name" value="{{ v.name or '' }}" required maxlength="80"></label>
+  <label>Adresse <input name="address" value="{{ v.address or '' }}" required><small>{{ "Adresse de l'hôte ESXi, pas celle de vCenter." if c.kind == "vsphere" else "WinRM en HTTPS doit être actif sur l'hôte." }}</small></label>
+  <label>Port <input type="number" name="port" min="1" max="65535" value="{{ v.port or '' }}" placeholder="{{ 443 if c.kind == 'vsphere' else 5986 }}"></label>
+  <label>Compte local <input name="username" value="{{ v.username or '' }}" required><small>Un compte local reste utilisable quand les contrôleurs de domaine sont éteints. La lecture seule suffit pour cette version.</small></label>
+  <label>Mot de passe <input type="password" name="password" autocomplete="new-password"{% if not old %} required{% endif %}>{{ keep }}</label>
+  <label>Empreinte SHA-256 du certificat <input name="fingerprint" value="{{ v.fingerprint or '' }}"><small>Nécessaire si le certificat est auto-signé. Laissez vide au départ : OverNUT affichera l'empreinte à comparer.</small></label>
+  <fieldset><legend>Alimentation</legend>
+    {% for u in upses %}<label class="check"><input type="checkbox" name="ups_ids" value="{{ u.id }}"{% if u.id in (v.ups_ids or []) %} checked{% endif %}> {{ u.title }}</label>{% else %}<p class="muted">Aucun onduleur n'est configuré.</p>{% endfor %}
+    <label>Onduleurs sains au minimum <input type="number" name="min_ups" min="1" max="8" value="{{ v.min_ups or 1 }}"><small>L'hôte s'arrête quand il en reste moins.</small></label>
+  </fieldset>
+  <fieldset><legend>DataCore</legend>
+    <label>Cet hôte porte un serveur DataCore {{ select("datacore", datacore, v.datacore or "non") }}</label>
+    <div data-datacore="vm" class="form">
+      <label>Nom de la VM DataCore <input name="dc_vm" value="{{ v.dc_vm or '' }}"></label>
+      <label>Adresse de Windows dans cette VM <input name="dc_address" value="{{ v.dc_address or '' }}"></label>
+      <label>Compte <input name="dc_username" value="{{ v.dc_username or '' }}"></label>
+      <label>Mot de passe <input type="password" name="dc_password" autocomplete="new-password">{{ keep }}</label>
+      <label>Empreinte SHA-256 du certificat WinRM <input name="dc_fingerprint" value="{{ v.dc_fingerprint or '' }}"></label>
+    </div>
+  </fieldset>
+  <div class="actions"><button class="button">Enregistrer</button> <a href="/infrastructures/{{ c.id }}">Annuler</a></div>
+</form>
+{% if old %}<form method="post" action="/infrastructures/{{ c.id }}/hotes/{{ old | urlencode }}/supprimer" data-confirm="Retirer cet hôte ?"><button class="link danger">Retirer cet hôte</button></form>{% endif %}
+{% endblock %}
