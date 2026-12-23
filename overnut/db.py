@@ -12,6 +12,7 @@ from .engine import State
 from .infra.models import Cluster
 from .infra.planner import DatacoreInfo, Inventory, Vm
 from .models import AlertSettings, ThresholdSettings, Ups
+from .rules import DEFAULT_RULES, AlertRule, host_key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ups (
@@ -117,6 +118,11 @@ class Database:
 
     def delete_ups(self, ups_id: int) -> None:
         self.run("DELETE FROM ups WHERE id=?", ups_id)
+        # SQLite peut redonner ce numéro au prochain onduleur : les règles ne doivent pas le suivre.
+        rules = self.alert_rules()
+        for rule in rules:
+            rule.ups_ids = [i for i in rule.ups_ids if i != ups_id]
+        self.save_alert_rules(rules)
 
     # Infrastructures
 
@@ -147,6 +153,11 @@ class Database:
 
     def delete_cluster(self, cluster_id: int) -> None:
         self.run("DELETE FROM clusters WHERE id=?", cluster_id)
+        rules = self.alert_rules()
+        for rule in rules:
+            rule.cluster_ids = [i for i in rule.cluster_ids if i != cluster_id]
+            rule.hosts = [h for h in rule.hosts if not h.startswith(host_key(cluster_id, ""))]
+        self.save_alert_rules(rules)
 
     def load_inventory(self, cluster_id: int) -> Inventory:
         row = self.one("SELECT inventory FROM clusters WHERE id=?", cluster_id)
@@ -252,3 +263,18 @@ class Database:
         for field in ("smtp_password", "webhook_url"):
             data[field] = self.vault.encrypt(data[field])
         self._save_setting("alerts", data)
+
+    def alert_rules(self) -> list[AlertRule]:
+        data = self._setting("alert_rules")
+        return [AlertRule(**r) for r in data["rules"]] if data else [r.model_copy() for r in DEFAULT_RULES]
+
+    def save_alert_rules(self, rules: list[AlertRule]) -> None:
+        self._save_setting("alert_rules", {"rules": [r.model_dump() for r in rules]})
+
+    def move_host_in_rules(self, cluster_id: int, old: str, new: str | None) -> None:
+        """Suit un hôte renommé dans les règles d'alerte, ou l'en retire (new=None)."""
+        before, after = host_key(cluster_id, old), host_key(cluster_id, new) if new else None
+        rules = self.alert_rules()
+        for rule in rules:
+            rule.hosts = [h for h in (after if h == before else h for h in rule.hosts) if h]
+        self.save_alert_rules(rules)

@@ -205,6 +205,8 @@ def register(app: FastAPI, ctx: SimpleNamespace) -> None:
             save(Cluster(**data), user, message, reread=reread)
         except ValidationError as exc:
             return on_error(ctx.errors_of(exc))
+        if key == "hosts" and old and (new is None or new.name != old):
+            db.move_host_in_rules(cluster.id, old, new.name if new else None)
         return go(url(cluster.id))
 
     def item(cluster: Cluster, key: str, name: str):

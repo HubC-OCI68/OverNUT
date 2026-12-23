@@ -83,7 +83,7 @@ def nodes(cluster: Cluster, plan: Plan, inventory: Inventory, live: dict[int, Li
                 "nom": host.name,
                 "dernier": host.name == cluster.last_host,
                 "erreur": inventory.errors.get(host.name, ""),
-                "alimentation": power(host, states),
+                "alimentation": power(host, states, str(cluster.id)),
                 "onduleurs": [
                     {"id": i, "titre": titles.get(i, "supprimé"), "etat": live[i].status if i in live else "désactivé"}
                     for i in host.ups_ids
@@ -110,11 +110,11 @@ def _role(cluster: Cluster, host: Host, vm: Vm) -> str:
     return ""
 
 
-def power(host: Host, states: dict[int, State]) -> str:
-    """Alimentation d'un hôte, avec les mêmes règles que le déclenchement de la séquence."""
+def power(host: Host, states: dict[int, State], key: str) -> str:
+    """Alimentation d'un hôte de l'infrastructure « key », avec les mêmes règles que le déclenchement de la séquence."""
     if not host.ups_ids:
         return "aucun"
-    if lacking(host, states, lambda s: s.shutdown_due):
+    if lacking(host, states, lambda s: s.due_for(key)):
         return "arret"
     if lacking(host, states, lambda s: s.power == "batterie"):
         return "batterie"

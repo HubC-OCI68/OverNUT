@@ -3,7 +3,7 @@ from test_web import UPS, admin, app, reader  # noqa: F401
 from test_web_infra import fake_reads, infra  # noqa: F401
 
 from overnut.dashboard import flow, power
-from overnut.engine import State
+from overnut.engine import State, Trigger
 from overnut.infra.models import Host
 from overnut.models import Ups
 from overnut.monitor import Live
@@ -44,13 +44,15 @@ def test_flow_lists_outlet_groups_when_published():
 def test_host_power():
     host = Host(name="h", address="192.0.2.2", username="u", password="p", ups_ids=[1, 2], min_ups=1)
     mains, battery = State(power="secteur"), State(power="batterie")
-    due, lost = State(power="batterie", shutdown_due=True), State(power="secteur", comm_lost=True)
-    assert power(host, {1: mains, 2: mains}) == "secteur"
-    assert power(host, {1: mains, 2: battery}) == power(host, {1: mains, 2: lost}) == "reduite"
-    assert power(host, {1: battery, 2: battery}) == "batterie"
-    assert power(host, {1: due, 2: due}) == "arret"
-    assert power(host, {}) == power(host, {1: lost, 2: lost}) == "inconnue"
-    assert power(host.model_copy(update={"ups_ids": []}), {}) == "aucun"
+    due = State(power="batterie", triggers={"1": Trigger(True, "essai")})
+    lost = State(power="secteur", comm_lost=True)
+    assert power(host, {1: mains, 2: mains}, "1") == "secteur"
+    assert power(host, {1: mains, 2: battery}, "1") == power(host, {1: mains, 2: lost}, "1") == "reduite"
+    assert power(host, {1: battery, 2: battery}, "1") == "batterie"
+    assert power(host, {1: due, 2: due}, "1") == "arret"
+    assert power(host, {}, "1") == power(host, {1: lost, 2: lost}, "1") == "inconnue"
+    assert power(host.model_copy(update={"ups_ids": []}), {}, "1") == "aucun"
+    assert power(host, {1: due, 2: due}, "2") == "batterie"  # seuil d'une autre infrastructure
 
 
 async def test_infrastructure_nodes_are_on_the_dashboard(app, infra, reader):  # noqa: F811

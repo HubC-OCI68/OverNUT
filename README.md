@@ -14,7 +14,8 @@ encore été essayé sur de vrais hôtes : commencez par une maquette.
 - Tableau de bord des onduleurs, hôtes et VM, schéma du flux d'énergie, historique de 90 jours, journal.
 - Seuils : durée sur batterie, charge, autonomie, batterie faible, perte de communication.
 - Seuils propres à chaque infrastructure, pour arrêter les moins importantes en premier.
-- Alertes par courriel, webhook et syslog.
+- Alertes par courriel, webhook et syslog, avec des règles : niveau, cibles (onduleurs, infrastructures, hôtes), actions
+  et rappels tant que le problème dure.
 - Calcul de la séquence d'arrêt pour vSphere et Hyper-V, avec DataCore, et contrôle quotidien du plan.
 - Simulation à la demande, ou déclenchée par une vraie coupure.
 - Arrêt réel des VM puis des hôtes ESXi, avec annulation, une fois les deux verrous ouverts.
