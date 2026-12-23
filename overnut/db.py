@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS clusters (
 );
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY, cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,
-  started REAL NOT NULL, finished REAL, status TEXT NOT NULL, reason TEXT NOT NULL, stages TEXT NOT NULL
+  started REAL NOT NULL, finished REAL, status TEXT NOT NULL, reason TEXT NOT NULL, stages TEXT NOT NULL,
+  real INTEGER NOT NULL DEFAULT 0
 );
 """
 UPS_SECRETS = ("community", "auth_password", "priv_password")
@@ -63,6 +64,8 @@ class Database:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
+        if "real" not in {r["name"] for r in self.all("PRAGMA table_info(runs)")}:  # base de la version 0.2
+            self.run("ALTER TABLE runs ADD COLUMN real INTEGER NOT NULL DEFAULT 0")
         self._check_key()
 
     def _check_key(self) -> None:
@@ -158,12 +161,13 @@ class Database:
         self.run("UPDATE clusters SET inventory=? WHERE id=?", json.dumps(asdict(inventory)), cluster_id)
 
     def save_run(self, run_id: int | None, cluster_id: int, started: float, finished: float | None, status: str,
-                 reason: str, stages: list[dict]) -> int:
-        values = (cluster_id, started, finished, status, reason, json.dumps(stages))
+                 reason: str, stages: list[dict], real: bool = False) -> int:
+        values = (cluster_id, started, finished, status, reason, json.dumps(stages), real)
         if run_id is None:
-            sql = "INSERT INTO runs(cluster_id, started, finished, status, reason, stages) VALUES (?, ?, ?, ?, ?, ?)"
+            sql = ("INSERT INTO runs(cluster_id, started, finished, status, reason, stages, real) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?)")
             return self.run(sql, *values).lastrowid
-        self.run("UPDATE runs SET cluster_id=?, started=?, finished=?, status=?, reason=?, stages=? WHERE id=?",
+        self.run("UPDATE runs SET cluster_id=?, started=?, finished=?, status=?, reason=?, stages=?, real=? WHERE id=?",
                  *values, run_id)
         return run_id
 

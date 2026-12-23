@@ -171,12 +171,15 @@ async def test_problems_are_reported_once(db, sim, monkeypatch):
     await sim.close()
 
 
-def test_package_contains_no_shutdown_command():
-    """Garantie de cette version : la simulation ne peut rien arrêter."""
+def test_shutdown_commands_stay_in_one_file():
+    """Garantie : la simulation ne peut rien arrêter, et seul l'arrêt réel utilise le fichier des ordres."""
     from pathlib import Path
 
     forbidden = ("Stop-", "Disable-", "Restart-", "ShutdownGuest", "PowerOff", "ShutdownHost", "Shutdown_Task",
-                 "TerminateVM", "shutdown.exe", "Suspend-")
+                 ".Shutdown(", "TerminateVM", "shutdown.exe", "Suspend-")
     for path in (Path(__file__).parent.parent / "overnut").rglob("*.py"):
+        if path.name == "vsphere_actions.py":
+            continue
+        assert "vsphere_actions" not in path.read_text() or path.name == "execution.py"
         for word in forbidden:
             assert word not in path.read_text(), f"{word} dans {path.name}"

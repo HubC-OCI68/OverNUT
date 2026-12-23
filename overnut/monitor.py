@@ -65,7 +65,7 @@ class Monitor:
         self.settings, self.db = settings, db
         self.alerter = Alerter(db.alerts, self._alert_failed)
         self.live: dict[int, Live] = {}
-        self.simulator = Simulator(db, self.publish)
+        self.simulator = Simulator(db, self.publish, settings.allow_shutdown)
         self.last_poll: float | None = None
         self._last_purge = float("-inf")
         self._lock = asyncio.Lock()

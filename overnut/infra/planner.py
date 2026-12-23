@@ -17,6 +17,7 @@ class Vm:
     tools: bool = True  # le système invité peut recevoir un ordre d'arrêt
     storage: str = "inconnu"  # local, datacore, partagé, inconnu
     system: bool = False  # VM gérée par vSphere (vCLS)
+    uuid: str = ""
 
 
 @dataclass
@@ -42,6 +43,8 @@ class Action:
     host: str
     timeout_s: int
     note: str = ""
+    force: bool = False
+    uuid: str = ""
 
 
 @dataclass(frozen=True)
@@ -116,7 +119,8 @@ def _vm_stages(cluster: Cluster, inventory: Inventory, targets: set[str]) -> lis
                 return "arrêt propre impossible, " + ("arrêt forcé" if force else "la VM restera allumée")
             return "arrêt forcé après le délai" if force else ""
 
-        actions = tuple(Action("vm", v.name, v.host, timeout_s, note(v)) for v in sorted(vms, key=lambda v: v.name))
+        actions = tuple(Action("vm", v.name, v.host, timeout_s, note(v), force, v.uuid)
+                        for v in sorted(vms, key=lambda v: v.name))
         return [Stage(title, actions)] if actions else []
 
     others = [v for v in running if fold(v.name) not in assigned]
@@ -161,6 +165,9 @@ def _problems(cluster: Cluster, inventory: Inventory) -> list[Problem]:
     last, with_datacore = cluster.host(cluster.last_host), [h for h in cluster.hosts if h.datacore != "non"]
     if last is None and (len(with_datacore) > 1 or cluster.overnut_vm):
         add(BLOCKING, "Choisissez le dernier hôte à arrêter.")
+    if last and cluster.overnut_vm and any(set(h.ups_ids) - set(last.ups_ids) for h in cluster.hosts):
+        add(WARNING, f"Tous les hôtes n'ont pas les mêmes onduleurs que {last.name}, qui porte OverNUT : s'il s'arrête "
+                     "seul, les autres hôtes ne sont plus surveillés.")
     if last and with_datacore and last.datacore == "non":
         add(BLOCKING, f"Le dernier hôte, {last.name}, ne porte pas de serveur DataCore : les VM restantes perdraient "
                       "leur stockage avant lui.")

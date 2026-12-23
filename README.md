@@ -3,8 +3,9 @@
 OverNUT surveille des onduleurs en SNMP et prépare l'arrêt ordonné d'infrastructures virtualisées
 (vSphere, Hyper-V, Proxmox, XCP-NG), avec prise en charge de DataCore SANsymphony.
 
-**Version 0.2 : supervision et simulation.** Un seuil atteint produit une alerte critique et déroule la séquence
-d'arrêt en simulation. OverNUT n'arrête encore aucune VM ni aucun hôte : le code ne contient aucune commande d'arrêt.
+**Version 0.3 : supervision, simulation, et arrêt réel pour vSphere sans DataCore.** Par défaut, un seuil atteint
+produit une alerte critique et déroule la séquence en simulation. L'arrêt réel est bloqué par deux verrous. Il n'a pas
+encore été essayé sur de vrais hôtes : commencez par une maquette.
 
 ## Ce qui fonctionne
 
@@ -15,6 +16,7 @@ d'arrêt en simulation. OverNUT n'arrête encore aucune VM ni aucun hôte : le c
 - Alertes par courriel, webhook et syslog.
 - Calcul de la séquence d'arrêt pour vSphere et Hyper-V, avec DataCore, et contrôle quotidien du plan.
 - Simulation à la demande, ou déclenchée par une vraie coupure.
+- Arrêt réel des VM puis des hôtes ESXi, avec annulation, une fois les deux verrous ouverts.
 - Comptes avec rôle lecture ou administration, HTTPS, secrets chiffrés.
 
 ## Installation
@@ -46,11 +48,31 @@ virtuel DataCore.
 
 | Cible | Accès nécessaire |
 | --- | --- |
-| ESXi | Compte local en lecture seule, HTTPS 443. OverNUT parle à chaque hôte ESXi, pas à vCenter. |
+| ESXi | Compte local en lecture seule pour la simulation, HTTPS 443. OverNUT parle à chaque hôte ESXi, pas à vCenter. |
+| ESXi, arrêt réel | En plus : `VirtualMachine.Interact.PowerOff` et `Host.Config.Maintenance`. |
 | Hyper-V | WinRM en HTTPS 5986, compte membre de « Administrateurs Hyper-V » et « Utilisateurs de gestion à distance ». |
 | DataCore | WinRM en HTTPS 5986 sur le serveur DataCore, compte autorisé dans SANsymphony. |
 
 Les droits exacts pour Hyper-V et DataCore restent à confirmer sur maquette.
+
+## Arrêt réel (vSphere sans DataCore)
+
+1. Mettez `OVERNUT_ALLOW_SHUTDOWN=oui` dans le fichier `.env`, puis relancez `docker compose up -d`.
+2. Sur la page de l'infrastructure, armez l'arrêt réel en recopiant son nom. C'est refusé si le plan est bloqué.
+3. La même page permet alors de lancer l'arrêt complet à la main, avec la même confirmation.
+
+À savoir :
+
+- Toute modification de l'infrastructure la désarme et envoie une alerte.
+- Le retour du courant ou le bouton « Annuler » arrête la séquence jusqu'au premier ordre à un hôte. Les VM déjà
+  arrêtées restent éteintes. Un arrêt lancé à la main n'est pas annulé par la présence du courant.
+- Une VM qui ne s'arrête pas n'est coupée de force avant l'hôte que si vous l'avez demandé. Dans tous les cas, l'hôte
+  s'éteint ensuite avec les VM encore allumées.
+- Une VM déplacée entre-temps est suivie, mais seulement parmi les hôtes à arrêter.
+- Si OverNUT est dans une VM, indiquez-la, sinon il s'arrêterait lui-même. Réglez aussi l'arrêt automatique d'ESXi
+  sur « Guest Shutdown » pour cette VM, car OverNUT ne peut pas l'arrêter proprement.
+- OverNUT ne rallume rien. Réglez le démarrage automatique dans le BIOS et dans ESXi.
+- Le comportement avec vSphere HA ou DRS actif n'a pas été essayé.
 
 ## Essayer sans onduleur
 
@@ -81,6 +103,7 @@ d'état est vu en 15 secondes environ.
 | Variable | Effet |
 | --- | --- |
 | `OVERNUT_HTTPS_PORT` | Port publié, 8443 par défaut |
+| `OVERNUT_ALLOW_SHUTDOWN` | `oui` autorise les arrêts réels des infrastructures armées, `non` par défaut |
 | `OVERNUT_KEY_FILE` | Emplacement de la clé, `./secrets/overnut.key` par défaut |
 
 ## Développement

@@ -134,7 +134,8 @@ def create_app(settings: Settings) -> FastAPI:
     Reader, Admin = Annotated[User, Depends(signed_in)], Annotated[User, Depends(admin)]
 
     def page(request: Request, template: str, status: int = 200, **context):
-        context |= {"user": getattr(request.state, "user", None), "version": __version__}
+        context |= {"user": getattr(request.state, "user", None), "version": __version__,
+                    "allow_shutdown": settings.allow_shutdown}
         return templates.TemplateResponse(request, template, context, status_code=status)
 
     def go(url: str) -> RedirectResponse:

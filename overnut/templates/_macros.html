@@ -39,7 +39,7 @@
 <tbody>
 {% for s in stages %}
 <tr><td>{{ loop.index }}</td><td>{{ s.title }}{% if s.irreversible %}<br><small>Sans retour possible</small>{% endif %}</td>
-<td>{% for a in s.actions %}<div>{{ a.target }}{% if a.host and a.host != a.target %} <small>sur {{ a.host }}</small>{% endif %}{% if a.note %} <small>({{ a.note }})</small>{% endif %}</div>{% endfor %}</td>
+<td>{% for a in s.actions %}<div>{{ a.target }}{% if a.host and a.host != a.target %} <small>sur {{ a.host }}</small>{% endif %}{% if a.note %} <small>({{ a.note }})</small>{% endif %}{% if a.result %} : <strong>{{ a.result }}</strong>{% endif %}</div>{% endfor %}</td>
 <td>{{ s.timeout_s | duree }}</td>{% if run %}<td>{{ s.status }}{% if s.ts %}<br><small><time datetime="{{ s.ts | utc }}">{{ s.ts | utc }}</time></small>{% endif %}</td>{% endif %}</tr>
 {% endfor %}
 </tbody></table></div>
