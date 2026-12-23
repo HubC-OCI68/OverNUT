@@ -5,18 +5,46 @@
 {% block content %}
 {{ retour("/", "au tableau de bord") if from_dashboard else retour("/infrastructures", "aux infrastructures") }}
 {% set base = "/infrastructures/%s" % c.id %}
-<div class="title"><h1>{{ c.name }}</h1><span class="chip">{{ kinds[c.kind] }}</span>{% if user.is_admin %}<a class="button" href="{{ base }}/modifier">Modifier</a>{% endif %}</div>
+<div class="title"><h1>{{ c.name }}</h1><span class="chip">{{ kinds[c.kind] }}</span>{% if live %}<span class="chip critical">Arrêt réel armé</span>{% else %}<span class="chip">Simulation</span>{% endif %}{% if user.is_admin %}<a class="button" href="{{ base }}/modifier">Modifier</a>{% endif %}</div>
 
 <h2>Contrôle du plan</h2>
 {{ problems_list(plan.problems) }}
 <p class="muted">{% if refreshing %}Lecture de l'inventaire en cours, rechargez la page dans un instant.{% elif inventory.ts %}Inventaire lu le <time datetime="{{ inventory.ts | utc }}">{{ inventory.ts | utc }}</time> : {{ inventory.vms | length }} VM. Il est relu chaque jour.{% endif %}</p>
 {% if user.is_admin and c.hosts %}<form method="post" action="{{ base }}/inventaire"><button class="link">Relire l'inventaire</button></form>{% endif %}
 
+<h2>Seuils d'arrêt</h2>
+{% macro origin(name) %} <small>({{ "propre à cette infrastructure" if c[name] is not none else "réglage général" }})</small>{% endmacro %}
+<p>La séquence démarre dès qu'une de ces conditions est atteinte, ou quand l'onduleur signale une batterie faible :</p>
+<ul>
+<li>Plus de {{ limits.max_battery_s | duree }} sur batterie{{ origin("max_battery_s") }}</li>
+<li>Charge sous {{ limits.min_charge }} %{{ origin("min_charge") }}</li>
+<li>Autonomie sous {{ limits.min_runtime_s | duree }}, soit {{ plan.duration_s | duree }} de séquence et {{ (limits.min_runtime_s - plan.duration_s) | duree }} de marge{{ origin("min_runtime_s") }}</li>
+</ul>
+
 <h2>Séquence d'arrêt prévue</h2>
 {% if plan.stages %}{{ stages_table(plan.stages) }}
 <p>Durée maximale : {{ plan.duration_s | duree }}. {% if c.overnut_vm %}OverNUT tourne dans la VM {{ c.overnut_vm }}.{% else %}OverNUT tourne sur une machine tierce.{% endif %}</p>
 {% if user.is_admin %}<form method="post" action="{{ base }}/simuler"><button class="button">Simuler l'arrêt complet</button> <span class="muted">Aucun ordre n'est envoyé aux hôtes.</span></form>{% endif %}
 {% else %}<p class="muted">Ajoutez des hôtes pour calculer la séquence.</p>{% endif %}
+
+{% if plan.stages and c.kind == "vsphere" %}
+<h2>Arrêt réel</h2>
+{% if c.armed and not allowed %}<div class="notice"><p>Cette infrastructure est armée, mais le conteneur n'autorise pas les arrêts réels : une coupure ne déclenche qu'une simulation.</p></div>{% endif %}
+{% if live %}
+<div class="error"><p>Armé : si le seuil d'arrêt est atteint, OverNUT arrête vraiment les VM, puis les hôtes. Toute modification de cette infrastructure désarme.</p></div>
+{% else %}<p class="muted">Désarmé : une coupure ne déclenche qu'une simulation.</p>{% endif %}
+{% if user.is_admin %}
+{% if refusals %}<ul>{% for r in refusals %}<li>{{ r }}</li>{% endfor %}</ul>
+{% else %}
+<form method="post" action="{{ base }}/{{ 'arreter' if live else 'armer' }}" class="form">
+  <p>{% if c.overnut_vm %}OverNUT tourne dans la VM {{ c.overnut_vm }}, dont l'hôte s'arrête en dernier.{% else %}<strong>OverNUT doit tourner sur une machine tierce.</strong> S'il est dans une VM de cette infrastructure, indiquez-la d'abord, sinon il s'arrêterait lui-même en cours de séquence.{% endif %}</p>
+  <label>Pour confirmer, recopiez le nom « {{ c.name }} » <input name="confirmation" autocomplete="off" required></label>
+  <div class="actions"><button class="button">{{ "Arrêter maintenant toutes les VM et tous les hôtes" if live else "Armer l'arrêt réel" }}</button></div>
+</form>
+{% endif %}
+{% if c.armed %}<form method="post" action="{{ base }}/desarmer"><button class="link">Désarmer</button></form>{% endif %}
+{% endif %}
+{% endif %}
 
 <div class="title section"><h2>Hôtes</h2>{% if user.is_admin %}<a href="{{ base }}/hotes/ajouter">Ajouter un hôte</a>{% endif %}</div>
 {% if c.hosts %}<div class="scroll"><table><thead><tr><th>Hôte</th><th>Adresse</th><th>Onduleurs</th><th>DataCore</th><th></th></tr></thead><tbody>
@@ -34,8 +62,8 @@
 </tbody></table></div>{% endif %}
 {% if c.infra_vms %}<p>VM d'infrastructure, dans l'ordre : {{ c.infra_vms | join(", ") }}.</p>{% endif %}
 
-<h2>Simulations</h2>
-{% if runs %}<div class="scroll"><table><thead><tr><th>Début</th><th>Déclencheur</th><th>État</th><th></th></tr></thead><tbody>
-{% for r in runs %}<tr><td><time datetime="{{ r.started | utc }}">{{ r.started | utc }}</time></td><td>{{ r.reason }}</td><td>{{ r.status }}</td><td><a href="/simulations/{{ r.id }}">Voir</a></td></tr>{% endfor %}
-</tbody></table></div>{% else %}<p class="muted">Aucune simulation.</p>{% endif %}
+<h2>Simulations et arrêts</h2>
+{% if runs %}<div class="scroll"><table><thead><tr><th>Début</th><th>Type</th><th>Déclencheur</th><th>État</th><th></th></tr></thead><tbody>
+{% for r in runs %}<tr><td><time datetime="{{ r.started | utc }}">{{ r.started | utc }}</time></td><td>{{ "Arrêt réel" if r.real else "Simulation" }}</td><td>{{ r.reason }}</td><td>{{ r.status }}</td><td><a href="/simulations/{{ r.id }}">Voir</a></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="muted">Aucune séquence.</p>{% endif %}
 {% endblock %}

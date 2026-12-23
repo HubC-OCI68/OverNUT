@@ -7,6 +7,7 @@
 <link rel="icon" href="/static/icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
+{% block head %}{% endblock %}
 </head>
 <body>
 <header>
@@ -22,6 +23,6 @@
   {% endif %}
 </header>
 <main>{% block content %}{% endblock %}</main>
-<footer class="muted">OverNUT {{ version }} · simulation seule, aucun arrêt n'est lancé</footer>
+<footer class="muted">OverNUT {{ version }} · {{ "arrêts réels autorisés pour les infrastructures armées" if allow_shutdown else "simulation seule, aucun arrêt n'est lancé" }}</footer>
 </body>
 </html>

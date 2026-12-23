@@ -158,3 +158,38 @@ def test_datacore_script(monkeypatch):
     assert calls[0][:3] == ("192.0.2.2", 5986, "u")
     windows.read_datacore(host("A", datacore="parent"))
     assert calls[1][0] == "192.0.2.1"
+
+
+@needs_vcsim
+def test_real_orders_on_a_simulated_host(monkeypatch):
+    """Vrais appels vSphere : arrêt propre, arrêt forcé, puis ordre à l'hôte."""
+    from threading import Event
+
+    from pyVmomi import vim
+
+    from overnut.infra import vsphere_actions as actions
+    from overnut.infra.vsphere import session, vm_properties
+
+    def start_tools(target):
+        """vcsim change une propriété quand un réglage commence par « SET. »."""
+        option = vim.option.OptionValue(key="SET.guest.toolsRunningStatus", value="guestToolsRunning")
+        with session(target) as content:
+            vm = next(vm for vm, _ in vm_properties(content, actions.WATCHED))
+            vm.ReconfigVM_Task(vim.vm.ConfigSpec(extraConfig=[option]))
+
+    monkeypatch.setattr(actions, "POLL_S", 0.5)
+    container, port, print_ = vcsim("-esx")
+    try:
+        target = host("A", address="127.0.0.1", port=port, fingerprint=print_, username="user", password="pass")
+        start_tools(target)
+        first, second = read_host(target)
+        assert first.tools and not second.tools
+        results = {}
+        actions.stop_vms(target, [actions.VmOrder(first.uuid, 30, False)], Event(), results.__setitem__)
+        actions.stop_vms(target, [actions.VmOrder(second.uuid, 1, True)], Event(), results.__setitem__)
+        assert results == {first.uuid: actions.STOPPED, second.uuid: actions.FORCED}
+        assert not any(v.running for v in read_host(target))
+        actions.stop_host(target, 2, Event(), results.__setitem__)
+        assert "n'accepte pas" in results["A"]  # vcsim ne sait pas éteindre un hôte
+    finally:
+        subprocess.run(["docker", "kill", container], capture_output=True)

@@ -23,7 +23,7 @@ work = tempfile.mkdtemp(prefix="overnut-essai-")
 key = Path(work, "cle")
 key.write_text("clé d'essai sans valeur " * 3)
 key.chmod(0o444)
-ENV = os.environ | {"OVERNUT_HTTPS_PORT": "18443", "OVERNUT_KEY_FILE": str(key)}
+ENV = os.environ | {"OVERNUT_ALLOW_SHUTDOWN": "oui", "OVERNUT_HTTPS_PORT": "18443", "OVERNUT_KEY_FILE": str(key)}
 
 
 def compose(*args: str) -> str:
@@ -74,7 +74,8 @@ def main() -> None:
     shown = wait("certificat ESXi inconnu signalé",
                  lambda: re.search(r"enregistrez-la : ([0-9A-F:]{95})", http.get("/infrastructures/1").text))
     http.post("/infrastructures/1/hotes/ESXi/modifier", data=esxi | {"fingerprint": shown.group(1)})
-    limits = {"name": "Essai", "vm_timeout_s": 10, "datacore_timeout_s": 10, "host_timeout_s": 10}
+    limits = {"name": "Essai", "vm_timeout_s": 10, "datacore_timeout_s": 10, "host_timeout_s": 10,
+              "min_charge": 55}
     http.post("/infrastructures/1/modifier", data=limits)
     wait("inventaire ESXi lu", lambda: "ha-host_VM0" in http.get("/infrastructures/1").text)
 
@@ -84,6 +85,7 @@ def main() -> None:
     wait("passage sur batterie", lambda: state()["etat"] == "batterie")
     wait("condition d'arrêt atteinte", lambda: state()["arret_requis"])
     print("    motif :", state()["raison_arret"])
+    assert "seuil de 55 %" in state()["raison_arret"]  # celui de l'infrastructure, pas les 50 % généraux
     wait("simulation d'arrêt déroulée", lambda: happened("simulation_fin"))
     wait("batterie faible", lambda: happened("batterie_faible"), 120)
     compose("exec", "-T", "simulateur", "ups-sim", "retour")
@@ -92,6 +94,14 @@ def main() -> None:
     wait("onduleur injoignable", lambda: state()["etat"] == "injoignable", 90)
     compose("start", "simulateur")
     wait("communication rétablie", lambda: state()["etat"] == "secteur", 90)
+    # Arrêt réel, sur le faux hôte ESXi seulement
+    http.post("/infrastructures/1/modifier", data=limits | {"vm_force": "on"})
+    armed = http.post("/infrastructures/1/armer", data={"confirmation": "Essai"})
+    assert armed.status_code == 303, armed.text
+    compose("exec", "-T", "simulateur", "ups-sim", "panne", "60", "60")
+    wait("arrêt réel déroulé sur le faux hôte", lambda: happened("arret_fin"), 180)
+    page = http.get("/simulations/2").text
+    assert page.count("arrêtée de force") == 2 and "accepte pas l&#39;ordre" in page, page
     # Clés et secrets : rien en clair dans les données persistantes.
     raw = compose("exec", "-T", "overnut", "python", "-c",
                   "import pathlib;d=b''.join(p.read_bytes() for p in pathlib.Path('/data').glob('overnut.db*'));"

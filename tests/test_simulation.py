@@ -3,14 +3,14 @@ from test_planner import cluster, dc, inventory
 
 from overnut.crypto import Vault
 from overnut.db import Database
-from overnut.engine import State
+from overnut.engine import State, Thresholds, Trigger
 from overnut.infra import simulation
 from overnut.infra.planner import DatacoreInfo, Vm
 from overnut.infra.simulation import Simulator, lacking, read_inventory
 from overnut.infra.vsphere import ReadError
 
 OK, BATTERY = State(power="secteur"), State(power="batterie")
-DUE = State(power="batterie", shutdown_due=True)
+DUE = State(power="batterie", triggers={"1": Trigger(True, "essai")})
 
 
 @pytest.fixture
@@ -125,8 +125,33 @@ def test_interrupted_run_is_closed_at_start(db, sim):
 
 
 def test_runtime_must_cover_the_sequence(sim):
-    assert sim.duration_for(1) == sim.plans[1].duration_s > 0
-    assert sim.duration_for(2) == 0
+    limits = sim.limits_for(1, Thresholds(min_runtime_s=60))
+    assert limits["1"].min_runtime_s == 60 + sim.plans[1].duration_s > 60
+    assert sim.limits_for(2, Thresholds()) == {}
+
+
+def test_own_thresholds_replace_the_general_ones(db):
+    sim = start(db, cluster(id=None, max_battery_s=60, min_charge=0))
+    limits = sim.limits_for(1, Thresholds(max_battery_s=300, min_charge=50, min_runtime_s=120))["1"]
+    assert (limits.max_battery_s, limits.min_charge) == (60, 0)  # zéro est une valeur, pas une absence
+    assert limits.min_runtime_s == 120 + sim.plans[1].duration_s and limits.label == "Prod"
+
+
+def test_only_the_infrastructure_whose_threshold_is_reached_runs(db):
+    db.save_cluster(cluster(id=None))
+    db.save_inventory(1, inventory())
+    sim = start(db, cluster(id=None, name="Essais"))
+    sim.tick({1: State(power="batterie", triggers={"1": Trigger(), "2": Trigger(True, "x")})}, 5)
+    assert set(sim.active) == {2}
+    sim.tick({1: State(power="batterie", triggers={"1": Trigger(True, "y"), "2": Trigger(True, "x")})}, 10)
+    assert set(sim.active) == {1, 2}
+
+
+def test_warns_when_overnut_goes_down_with_one_of_several(db):
+    db.save_cluster(cluster(id=None, name="Autre"))
+    sim = start(db, cluster(id=None, overnut_vm="web"))
+    assert any("Autre" in p.message for p in sim.plans[2].problems)
+    assert not any("OverNUT s'arrête avec cette" in p.message for p in sim.plans[1].problems)
 
 
 def test_manual_simulation(db, sim):
@@ -171,12 +196,15 @@ async def test_problems_are_reported_once(db, sim, monkeypatch):
     await sim.close()
 
 
-def test_package_contains_no_shutdown_command():
-    """Garantie de cette version : la simulation ne peut rien arrêter."""
+def test_shutdown_commands_stay_in_one_file():
+    """Garantie : la simulation ne peut rien arrêter, et seul l'arrêt réel utilise le fichier des ordres."""
     from pathlib import Path
 
     forbidden = ("Stop-", "Disable-", "Restart-", "ShutdownGuest", "PowerOff", "ShutdownHost", "Shutdown_Task",
-                 "TerminateVM", "shutdown.exe", "Suspend-")
+                 ".Shutdown(", "TerminateVM", "shutdown.exe", "Suspend-")
     for path in (Path(__file__).parent.parent / "overnut").rglob("*.py"):
+        if path.name == "vsphere_actions.py":
+            continue
+        assert "vsphere_actions" not in path.read_text() or path.name == "execution.py"
         for word in forbidden:
             assert word not in path.read_text(), f"{word} dans {path.name}"

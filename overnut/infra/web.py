@@ -8,8 +8,10 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import ValidationError
 
+from ..engine import Thresholds
 from .models import DATACORE, KINDS, Cluster, Host, VmGroup
 from .planner import Inventory
+from .simulation import OWN_LIMITS
 
 SECRETS = ("password", "dc_password")
 
@@ -37,8 +39,17 @@ def register(app: FastAPI, ctx: SimpleNamespace) -> None:
     def url(cluster_id: int) -> str:
         return f"/infrastructures/{cluster_id}"
 
+    def frozen(cluster_id: int | None) -> None:
+        if simulator.busy(cluster_id):
+            raise HTTPException(409, "Un arrêt réel est en cours : annulez-le ou attendez sa fin.")
+
     def save(cluster: Cluster, user, message: str, *, reread: bool = False) -> int:
+        """Toute modification désarme : l'armement ne vaut que pour la configuration contrôlée."""
+        frozen(cluster.id)
+        was_armed, cluster.armed = cluster.armed, False
         cluster_id = db.save_cluster(cluster)
+        if was_armed:
+            simulator.warn_disarmed(cluster, f"modification par {user.username}")
         ctx.journal(user, message)
         simulator.reload()
         if reread:
@@ -57,20 +68,27 @@ def register(app: FastAPI, ctx: SimpleNamespace) -> None:
             request, "infrastructure.html", c=cluster, plan=simulator.plans[cluster_id], kinds=KINDS,
             from_dashboard=came_from_dashboard(request),
             inventory=simulator.inventories.get(cluster_id, Inventory()), runs=db.runs(cluster_id),
-            refreshing=cluster_id in simulator.refreshing, ups_names={u.id: u.title for u in db.list_ups()},
+            refreshing=cluster_id in simulator.refreshing, live=simulator.is_live(cluster),
+            refusals=simulator.refusals(cluster), allowed=simulator.allowed,
+            general=general_limits(), limits=simulator.limits(cluster, general_limits()),
+            ups_names={u.id: u.title for u in db.list_ups()},
         )
 
     # Infrastructure
 
+    def general_limits() -> Thresholds:
+        return Thresholds(**db.thresholds().model_dump())
+
     def cluster_form(request: Request, values: dict, cluster: Cluster | None, errors=()):
         return page(request, "infrastructure_form.html", 400 if errors else 200, v=values, c=cluster,
-                    errors=list(errors), kinds=KINDS)
+                    errors=list(errors), kinds=KINDS, general=general_limits())
 
     async def store_cluster(request: Request, user, existing: Cluster | None):
         form = await form_of(request)
         allowed = ("name", "kind", "last_host", "overnut_vm", "vm_timeout_s", "datacore_timeout_s", "host_timeout_s")
+        own = {k: form.get(k, "").strip() or None for k in OWN_LIMITS}
         values = {k: form[k].strip() for k in allowed if k in form}
-        values |= {"infra_vms": lines(form.get("infra_vms", "")), "vm_force": "vm_force" in form,
+        values |= own | {"infra_vms": lines(form.get("infra_vms", "")), "vm_force": "vm_force" in form,
                    "failover_cluster": "failover_cluster" in form}
         base = existing.model_dump() if existing else {}
         if existing:
@@ -104,6 +122,7 @@ def register(app: FastAPI, ctx: SimpleNamespace) -> None:
     @app.post("/infrastructures/{cluster_id:int}/supprimer")
     async def delete(user: Admin, cluster_id: int):
         cluster = find(cluster_id)
+        frozen(cluster_id)
         db.delete_cluster(cluster_id)
         ctx.journal(user, f"Suppression de l'infrastructure « {cluster.name} ».")
         simulator.reload()
@@ -120,12 +139,57 @@ def register(app: FastAPI, ctx: SimpleNamespace) -> None:
         find(cluster_id)
         return go(f"/simulations/{simulator.simulate_now(cluster_id, user.username)}")
 
+    # Arrêt réel : deux verrous, puis le nom de l'infrastructure à recopier
+
+    async def confirmed(request: Request, cluster: Cluster) -> None:
+        if reasons := simulator.refusals(cluster):
+            raise HTTPException(409, " ".join(reasons))
+        if (await form_of(request)).get("confirmation", "").strip() != cluster.name:
+            raise HTTPException(400, "Le nom recopié n'est pas celui de l'infrastructure. Rien n'est lancé.")
+
+    @app.post("/infrastructures/{cluster_id:int}/armer")
+    async def arm(request: Request, user: Admin, cluster_id: int):
+        cluster = find(cluster_id)
+        await confirmed(request, cluster)
+        cluster.armed = True
+        db.save_cluster(cluster)
+        simulator.reload()
+        simulator.warn_armed(cluster, user.username)
+        return go(url(cluster_id))
+
+    @app.post("/infrastructures/{cluster_id:int}/desarmer")
+    async def disarm(user: Admin, cluster_id: int):
+        cluster = find(cluster_id)
+        frozen(cluster_id)
+        if cluster.armed:
+            save(cluster, user, f"Désarmement de « {cluster.name} ».")
+        return go(url(cluster_id))
+
+    @app.post("/infrastructures/{cluster_id:int}/arreter")
+    async def shut_down(request: Request, user: Admin, cluster_id: int):
+        cluster = find(cluster_id)
+        await confirmed(request, cluster)
+        if not simulator.is_live(cluster):
+            raise HTTPException(409, "Cette infrastructure n'est pas armée.")
+        return go(f"/simulations/{simulator.shut_down_now(cluster_id, user.username)}")
+
+    @app.post("/infrastructures/{cluster_id:int}/annuler")
+    async def cancel(user: Admin, cluster_id: int):
+        find(cluster_id)
+        run = simulator.active.get(cluster_id)
+        if not simulator.cancel(cluster_id, f"demande de {user.username}"):
+            raise HTTPException(409, "Plus d'annulation possible : la séquence est finie, ou un hôte a reçu l'ordre.")
+        return go(f"/simulations/{run.id}")
+
     @app.get("/simulations/{run_id:int}")
     async def run_page(request: Request, _: Reader, run_id: int):
         run = db.get_run(run_id)
         if run is None:
             raise HTTPException(404, "Simulation inconnue")
-        return page(request, "simulation.html", run=run, c=find(run["cluster_id"]))
+        current = simulator.active.get(run["cluster_id"])
+        active = current is not None and current.id == run_id
+        return page(request, "simulation.html", run=run, c=find(run["cluster_id"]), active=active,
+                    can_cancel=active and current.real and not current.committed and not current.stop.is_set())
 
     # Éléments d'une infrastructure : hôtes et groupes de VM
 
