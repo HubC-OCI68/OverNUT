@@ -5,7 +5,8 @@ mesurée par l'appelant sur une horloge monotone : un changement d'heure systèm
 ne peut donc pas déclencher un arrêt.
 """
 
-from dataclasses import asdict, dataclass, fields
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field, fields
 
 INFO, WARNING, CRITICAL = "info", "attention", "critique"
 
@@ -16,6 +17,7 @@ class Thresholds:
     min_charge: int = 50
     min_runtime_s: int = 300
     comm_grace_s: int = 30
+    label: str = ""  # infrastructure concernée, vide pour les seuils généraux
 
 
 @dataclass(frozen=True)
@@ -36,15 +38,22 @@ class Event:
 
 
 @dataclass
+class Trigger:
+    """Condition d'arrêt d'une infrastructure, vue par un onduleur."""
+
+    due: bool = False
+    reason: str = ""
+    low_measures: int = 0
+
+
+@dataclass
 class State:
     power: str = "inconnu"  # inconnu, secteur, batterie
     battery_s: float = 0
     unreachable_s: float = 0
     comm_lost: bool = False
     low: bool = False
-    low_measures: int = 0
-    shutdown_due: bool = False
-    shutdown_reason: str = ""
+    triggers: dict[str, Trigger] = field(default_factory=dict)  # une par infrastructure, voir step()
     replace_battery: bool = False
     overload: bool = False
     # Faux après un redémarrage d'OverNUT, jusqu'à la première mesure reçue. Un état
@@ -52,13 +61,26 @@ class State:
     # déclencher d'arrêt à lui seul.
     confirmed: bool = True
 
+    @property
+    def shutdown_due(self) -> bool:
+        return any(t.due for t in self.triggers.values())
+
+    @property
+    def shutdown_reason(self) -> str:
+        return " ; ".join(dict.fromkeys(t.reason for t in self.triggers.values() if t.due))
+
+    def due_for(self, key: str) -> bool:
+        return key in self.triggers and self.triggers[key].due
+
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict) -> "State":
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in data.items() if k in known})
+        state = cls(**{k: v for k, v in data.items() if k in known})
+        state.triggers = {key: Trigger(**t) for key, t in state.triggers.items()}
+        return state
 
 
 def minutes(seconds: float) -> str:
@@ -69,8 +91,13 @@ def minutes(seconds: float) -> str:
     return f"{whole} min {rest} s" if rest else f"{whole} min"
 
 
-def step(state: State, reading: Reading, dt: float, limits: Thresholds) -> list[Event]:
-    """Met à jour state et renvoie les événements survenus."""
+def step(state: State, reading: Reading, dt: float, limits: Thresholds,
+         special: Mapping[str, Thresholds] | None = None) -> list[Event]:
+    """Met à jour state et renvoie les événements survenus.
+
+    « special » donne les seuils de chaque infrastructure alimentée par l'onduleur. Sans infrastructure,
+    les seuils généraux servent d'alerte.
+    """
     events: list[Event] = []
     was_on_battery = state.power == "batterie"
     if was_on_battery:
@@ -85,7 +112,10 @@ def step(state: State, reading: Reading, dt: float, limits: Thresholds) -> list[
         _communication_failed(state, dt, limits, events)
 
     if state.power == "batterie" and state.confirmed:
-        _shutdown_conditions(state, reading, limits, events)
+        rules = special or {"": limits}
+        state.triggers = {key: state.triggers.get(key) or Trigger() for key in rules}
+        for key, rule in rules.items():
+            _shutdown_conditions(state, state.triggers[key], reading, rule, events)
     return events
 
 
@@ -99,7 +129,8 @@ def _communication_ok(state: State, events: list[Event]) -> None:
 
 def _communication_failed(state: State, dt: float, limits: Thresholds, events: list[Event]) -> None:
     state.unreachable_s += max(0.0, dt)
-    state.low_measures = 0
+    for trigger in state.triggers.values():
+        trigger.low_measures = 0
     if state.comm_lost or state.unreachable_s < limits.comm_grace_s:
         return
     state.comm_lost = True
@@ -130,8 +161,7 @@ def _power(state: State, reading: Reading, events: list[Event], was_on_battery: 
                 Event("retour_secteur", INFO, f"Retour du courant après {minutes(state.battery_s)} sur batterie.")
             )
         state.power, state.battery_s = "secteur", 0
-        state.low = state.shutdown_due = False
-        state.low_measures, state.shutdown_reason = 0, ""
+        state.low, state.triggers = False, {}
 
 
 def _health(state: State, reading: Reading, events: list[Event]) -> None:
@@ -143,8 +173,9 @@ def _health(state: State, reading: Reading, events: list[Event]) -> None:
     state.replace_battery, state.overload = replace, overload
 
 
-def _shutdown_conditions(state: State, reading: Reading, limits: Thresholds, events: list[Event]) -> None:
-    if state.shutdown_due:
+def _shutdown_conditions(state: State, trigger: Trigger, reading: Reading, limits: Thresholds,
+                         events: list[Event]) -> None:
+    if trigger.due:
         return
     reason = ""
     if state.low:
@@ -159,9 +190,10 @@ def _shutdown_conditions(state: State, reading: Reading, limits: Thresholds, eve
                 f"autonomie de {minutes(reading.runtime_s)}, sous le seuil de {minutes(limits.min_runtime_s)}"
             )
         # Une mesure isolée peut être fausse : il en faut deux de suite.
-        state.low_measures = state.low_measures + 1 if reason else 0
-        if state.low_measures < 2:
+        trigger.low_measures = trigger.low_measures + 1 if reason else 0
+        if trigger.low_measures < 2:
             return
     if reason:
-        state.shutdown_due, state.shutdown_reason = True, reason
-        events.append(Event("arret_requis", CRITICAL, f"Condition d'arrêt atteinte : {reason}."))
+        trigger.due, trigger.reason = True, reason
+        target = f" pour « {limits.label} »" if limits.label else ""
+        events.append(Event("arret_requis", CRITICAL, f"Condition d'arrêt atteinte{target} : {reason}."))

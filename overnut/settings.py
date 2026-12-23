@@ -14,6 +14,7 @@ class Settings:
     secret_key: str
     port: int
     poll_interval: float
+    allow_shutdown: bool = False  # premier verrou des arrêts réels
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -29,4 +30,5 @@ class Settings:
             secret_key=key,
             port=int(env.get("OVERNUT_PORT", "8443")),
             poll_interval=float(env.get("OVERNUT_POLL_INTERVAL", "5")),
+            allow_shutdown=env.get("OVERNUT_ALLOW_SHUTDOWN", "").strip().lower() == "oui",
         )

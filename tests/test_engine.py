@@ -124,3 +124,34 @@ def test_negative_elapsed_time_is_ignored():
 def test_state_survives_serialisation():
     state = on_battery()
     assert State.from_dict({**state.to_dict(), "champ_futur": 1}) == state
+
+
+def test_each_infrastructure_has_its_own_trigger():
+    state = on_battery()
+    rules = {"1": Thresholds(max_battery_s=60, label="Essais"), "2": Thresholds(max_battery_s=600, label="Prod")}
+    [event] = step(state, on("OB"), 60, LIMITS, rules)
+    assert "« Essais »" in event.message
+    assert state.due_for("1") and not state.due_for("2") and state.shutdown_due
+    assert step(state, on("OB"), 300, LIMITS, rules) == []  # le seuil général ne compte plus
+    [event] = step(state, on("OB"), 300, LIMITS, rules)
+    assert "« Prod »" in event.message and "10 min" in state.shutdown_reason
+    step(state, on("OL"), 5, LIMITS, rules)
+    assert not state.shutdown_due
+
+
+def test_two_low_measures_are_needed_for_each_infrastructure():
+    state = on_battery()
+    rules = {"1": Thresholds(min_charge=80), "2": Thresholds(min_charge=60)}
+    step(state, on("OB", charge=70), 5, LIMITS, rules)
+    step(state, on("OB", charge=50), 5, LIMITS, rules)
+    assert state.due_for("1") and not state.due_for("2")
+    step(state, on("OB", charge=50), 5, LIMITS, rules)
+    assert state.due_for("2")
+
+
+def test_triggers_survive_storage_and_old_states_load():
+    state = on_battery()
+    step(state, on("OB", "LB"), 5, LIMITS, {"7": LIMITS})
+    assert State.from_dict(state.to_dict()) == state and state.due_for("7")
+    old = State.from_dict({"power": "batterie", "battery_s": 90, "shutdown_due": True, "low_measures": 1})
+    assert old.battery_s == 90 and not old.shutdown_due

@@ -17,6 +17,12 @@
   <label class="check"><input type="checkbox" name="vm_force"{% if v.vm_force %} checked{% endif %}> Forcer l'arrêt des VM sans groupe après ce délai</label>
   <label>Délai d'arrêt d'un serveur DataCore (secondes) <input type="number" name="datacore_timeout_s" min="10" max="7200" value="{{ v.datacore_timeout_s or 600 }}"></label>
   <label>Délai d'arrêt d'un hôte (secondes) <input type="number" name="host_timeout_s" min="10" max="7200" value="{{ v.host_timeout_s or 600 }}"></label>
+  <fieldset><legend>Seuils d'arrêt de cette infrastructure</legend>
+    <p class="muted">Laissez vide pour suivre la valeur des réglages généraux.</p>
+    <label>Durée maximale sur batterie (secondes) <input type="number" name="max_battery_s" min="10" max="86400" value="{{ v.max_battery_s if v.max_battery_s is not none }}" placeholder="{{ general.max_battery_s }}"></label>
+    <label>Charge minimale (%) <input type="number" name="min_charge" min="0" max="100" value="{{ v.min_charge if v.min_charge is not none }}" placeholder="{{ general.min_charge }}"></label>
+    <label>Marge d'autonomie (secondes) <input type="number" name="min_runtime_s" min="0" max="86400" value="{{ v.min_runtime_s if v.min_runtime_s is not none }}" placeholder="{{ general.min_runtime_s }}"><small>S'ajoute à la durée de la séquence de cette infrastructure.</small></label>
+  </fieldset>
   <div class="actions"><button class="button">Enregistrer</button> <a href="/infrastructures{{ '/%s' % c.id if c else '' }}">Annuler</a></div>
 </form>
 {% if c %}<form method="post" action="/infrastructures/{{ c.id }}/supprimer" data-confirm="Supprimer cette infrastructure et ses simulations ?"><button class="link danger">Supprimer cette infrastructure</button></form>{% endif %}

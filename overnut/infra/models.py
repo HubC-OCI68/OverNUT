@@ -74,6 +74,7 @@ class Cluster(BaseModel):
     id: int | None = None
     name: str = Field(min_length=1, max_length=80)
     kind: Literal["vsphere", "hyperv"]
+    armed: bool = False  # second verrou des arrêts réels, retiré par toute modification
     failover_cluster: bool = False
     last_host: str = ""
     overnut_vm: str = ""  # vide : OverNUT tourne sur une machine tierce
@@ -82,6 +83,10 @@ class Cluster(BaseModel):
     vm_force: bool = False
     datacore_timeout_s: int = Field(default=600, ge=10, le=7200)
     host_timeout_s: int = Field(default=600, ge=10, le=7200)
+    # Seuils d'arrêt propres à cette infrastructure. Sans valeur, le seuil général s'applique.
+    max_battery_s: int | None = Field(default=None, ge=10, le=86400)
+    min_charge: int | None = Field(default=None, ge=0, le=100)
+    min_runtime_s: int | None = Field(default=None, ge=0, le=86400)
     hosts: list[Host] = []
     groups: list[VmGroup] = []
 
