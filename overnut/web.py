@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ValidationError
 
-from . import __version__
+from . import __version__, rules_web
 from .auth import ROLES, SESSION_S, Auth, AuthError, User
 from .crypto import Vault
 from .db import Database
@@ -302,7 +302,7 @@ def create_app(settings: Settings) -> FastAPI:
         alerts = {k: v for k, v in alerts.items() if k not in secrets_set}
         thresholds = context.pop("thresholds", None) or db.thresholds().model_dump()
         return page(request, "reglages.html", status, t=thresholds, a=alerts, secrets_set=secrets_set,
-                    users=auth.users(), roles=pairs(ROLES), **context)
+                    users=auth.users(), roles=pairs(ROLES), rules=rules_web.summaries(db), **context)
 
     async def save_settings(request: Request, model: type[BaseModel], values: dict, name: str, save, message: str):
         try:
@@ -354,8 +354,10 @@ def create_app(settings: Settings) -> FastAPI:
         journal(user, "Compte supprimé.")
         return go("/reglages")
 
-    infra_web.register(app, SimpleNamespace(
+    ctx = SimpleNamespace(
         db=db, monitor=monitor, page=page, go=go, form_of=form_of, journal=journal, errors_of=errors_of,
         Reader=Reader, Admin=Admin,
-    ))
+    )
+    infra_web.register(app, ctx)
+    rules_web.register(app, ctx)
     return app

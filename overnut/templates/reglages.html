@@ -14,7 +14,17 @@
   <div class="actions"><button class="button">Enregistrer les seuils</button></div>
 </form>
 
-<h2>Alertes</h2>
+<div class="title section" id="regles"><h2>Règles d'alerte</h2><a href="/reglages/regles/ajouter">Ajouter une règle</a></div>
+<p class="muted">Un événement est envoyé une seule fois si au moins une règle active le retient. Le journal garde toujours tout.</p>
+{% if not rules | selectattr("active") | list %}<div class="error" role="alert"><p>Aucune règle active n'a de cible : aucune alerte n'est envoyée.</p></div>{% endif %}
+{% if rules %}<div class="scroll"><table><thead><tr><th>Règle</th><th>Niveau</th><th>Cibles</th><th>Actions</th><th>Rappel</th><th></th></tr></thead><tbody>
+{% for r in rules %}<tr><td>{{ r.name }}{% if not r.enabled %}<br><small>Désactivée</small>{% endif %}</td><td>{{ r.level }}</td>
+<td>{% if r.targets %}{% for t in r.targets %}<div>{{ t }}</div>{% endfor %}{% else %}<span class="chip warning">Aucune cible</span>{% endif %}</td>
+<td>{% for a in r.actions %}<div>{{ a }}</div>{% endfor %}</td>
+<td>{{ r.repeat }}</td><td><a href="/reglages/regles/{{ r.id }}/modifier">Modifier</a></td></tr>
+{% endfor %}</tbody></table></div>{% endif %}
+
+<h2>Envoi des alertes</h2>
 {% if results is defined %}
 <div class="notice" role="status">{% for name, error in results.items() %}<p>{{ name | capitalize }} : {{ "échec, " ~ error if error else "envoyé" }}</p>{% else %}<p>Aucun canal d'alerte n'est activé.</p>{% endfor %}</div>
 {% endif %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box, select %}
+{% block title %}Règle d'alerte{% endblock %}
+{% macro box(name, value, label, chosen) %}<label class="check"><input type="checkbox" name="{{ name }}" value="{{ value }}"{% if value in (chosen or []) %} checked{% endif %}> {{ label }}</label>{% endmacro %}
+{% block content %}
+<h1>{{ "Modifier" if old else "Ajouter" }} une règle d'alerte</h1>
+{{ errors_box(errors) }}
+<form method="post" class="form">
+  <label>Nom <input name="name" value="{{ v.name or '' }}" required maxlength="80"></label>
+  <label class="check"><input type="checkbox" name="enabled"{% if v.enabled %} checked{% endif %}> Règle active</label>
+  <label>Niveau {{ select("level", levels, v.level) }}<small>Une coupure est de niveau « attention ». Une condition d'arrêt atteinte est « critique ».</small></label>
+  <label>Rappel (minutes) <input type="number" name="repeat_min" min="0" max="10080" value="{{ v.repeat_min }}"><small>Renvoie l'alerte à cet intervalle tant que le problème dure. 0 : pas de rappel. Les séquences d'arrêt ne sont pas rappelées.</small></label>
+  <label>Cibles {{ select("scope", [("tout", "Tout"), ("choix", "Choisir les cibles")], "tout" if v.everything else "choix") }}</label>
+  <fieldset data-scope="choix"><legend>Onduleurs</legend>
+    {% for u in upses %}{{ box("ups_ids", u.id, u.title, v.ups_ids) }}
+    {% else %}<span class="muted">Aucun onduleur.</span>{% endfor %}
+  </fieldset>
+  <fieldset data-scope="choix"><legend>Infrastructures et hôtes</legend>
+    {% for c in clusters %}{{ box("cluster_ids", c.id, c.name, v.cluster_ids) }}
+    {% if c.hosts %}<div class="nested">{% for h in c.hosts %}{{ box("hosts", host_key(c.id, h.name), h.name, v.hosts) }}{% endfor %}</div>{% endif %}
+    {% else %}<span class="muted">Aucune infrastructure.</span>{% endfor %}
+    <small>Une infrastructure cochée couvre tous ses hôtes. Un hôte coché couvre les séquences qui l'arrêtent et le contrôle du plan, pas l'état de ses onduleurs.</small>
+  </fieldset>
+  <fieldset><legend>Actions</legend>
+    <small>Rien de coché : toutes les actions.</small>
+    {% for key, label in ups_actions %}{{ box("actions", key, label, v.actions) }}{% endfor %}
+    {% for key, label in infra_actions %}{{ box("actions", key, label, v.actions) }}{% endfor %}
+  </fieldset>
+  <div class="actions"><button class="button">Enregistrer</button> <a href="/reglages#regles">Annuler</a></div>
+</form>
+{% if old %}<form method="post" action="/reglages/regles/{{ old.id }}/supprimer" data-confirm="Supprimer cette règle ?"><button class="link danger">Supprimer cette règle</button></form>{% endif %}
+{% endblock %}

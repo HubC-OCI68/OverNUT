@@ -47,6 +47,7 @@ function follow(select, key) {
 }
 follow(document.getElementById("snmp_version"), "snmp");
 follow(document.getElementById("datacore"), "datacore");
+follow(document.getElementById("scope"), "scope");
 
 // Courbes d'historique.
 const W = 560, H = 200, LEFT = 40, RIGHT = 12, TOP = 10, BOTTOM = 24;
