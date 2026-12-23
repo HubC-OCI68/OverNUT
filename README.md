@@ -12,7 +12,8 @@ d'arrêt en simulation. OverNUT n'arrête encore aucune VM ni aucun hôte : le c
 - MIB RFC 1628 par défaut (Eaton Network-MS, M2, M3), autres MIB au choix ou détectées.
 - Tableau de bord, historique de 90 jours, journal.
 - Seuils : durée sur batterie, charge, autonomie, batterie faible, perte de communication.
-- Alertes par courriel, webhook et syslog.
+- Alertes par courriel, webhook et syslog, avec des règles : niveau, cibles (onduleurs, infrastructures, hôtes), actions
+  et rappels tant que le problème dure.
 - Calcul de la séquence d'arrêt pour vSphere et Hyper-V, avec DataCore, et contrôle quotidien du plan.
 - Simulation à la demande, ou déclenchée par une vraie coupure.
 - Comptes avec rôle lecture ou administration, HTTPS, secrets chiffrés.

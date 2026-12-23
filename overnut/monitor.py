@@ -9,9 +9,11 @@ from . import engine, nutconf
 from .alerts import Alerter
 from .db import Database
 from .engine import Event, Reading, State, Thresholds
+from .infra.planner import BLOCKING
 from .infra.simulation import Simulator
 from .models import Ups
 from .nutclient import NutClient, NutError
+from .rules import Reminders, Target, ongoing, wanted
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -69,6 +71,8 @@ class Monitor:
         self.last_poll: float | None = None
         self._last_purge = float("-inf")
         self._lock = asyncio.Lock()
+        self.reminders = Reminders()
+        self._run_targets: dict[int, frozenset[str]] = {}
 
     def _alert_failed(self, channel: str, reason: str) -> None:
         self.db.add_event("OverNUT", "alerte_echec", engine.WARNING, f"Alerte {channel} non envoyée : {reason}")
@@ -115,6 +119,7 @@ class Monitor:
                     needed = self.simulator.duration_for(live.ups.id)
                     self._update(live, replace(limits, min_runtime_s=limits.min_runtime_s + needed))
             self.simulator.tick({ups_id: live.state for ups_id, live in self.live.items()}, time.monotonic())
+            self._remind(time.monotonic())
             self.last_poll = time.monotonic()
             if self.last_poll - self._last_purge > PURGE_S:
                 self.db.purge()
@@ -144,7 +149,7 @@ class Monitor:
         events = engine.step(live.state, reading, now - live.last_step, limits)
         live.last_step = now
         for event in events:
-            self.publish(live.ups.title, event)
+            self._emit(live.ups.title, event, Target("onduleur", live.ups.id))
         if events or live.state.power == "batterie":
             self.db.save_state(live.ups.id, live.state)
         period = SAMPLE_BATTERY_S if live.state.power == "batterie" else SAMPLE_ONLINE_S
@@ -155,7 +160,41 @@ class Monitor:
                 live.ups.id, time.time(), live.status, live.charge, live.runtime_s, live.load, live.input_voltage
             )
 
-    def publish(self, source: str, event: Event) -> None:
+    def _emit(self, source: str, event: Event, target: Target) -> None:
+        """Inscrit l'événement au journal, et l'envoie si une règle d'alerte le retient."""
         log.info("%s: %s", source, event.message)
         self.db.add_event(source, event.kind, event.severity, event.message)
-        self.alerter.publish(source, event)
+        if wanted(self.db.alert_rules(), target, event):
+            self.alerter.publish(source, event)
+
+    def publish(self, source: str, event: Event) -> None:
+        """Événement d'une infrastructure, désignée par son nom."""
+        self._emit(source, event, self._infra_target(source, event))
+
+    def _infra_target(self, name: str, event: Event) -> Target:
+        """Hôtes concernés : ceux de la séquence, ou tous ceux de l'infrastructure."""
+        cluster = next((c for c in self.simulator.clusters.values() if c.name == name), None)
+        if cluster is None:
+            return Target("infrastructure", None)
+        hosts = None
+        if event.kind != "controle":
+            if run := self.simulator.active.get(cluster.id):
+                hosts = self._run_targets[cluster.id] = run.targets
+            else:  # la séquence vient de finir : l'événement parle encore de ses hôtes
+                hosts = self._run_targets.pop(cluster.id, None)
+        return Target("infrastructure", cluster.id, hosts or frozenset(h.name for h in cluster.hosts))
+
+    def _remind(self, now: float) -> None:
+        rules = self.db.alert_rules()
+        problems = [(live.ups.title, Target("onduleur", ups_id), ongoing(live.state, live.charge))
+                    for ups_id, live in self.live.items()]
+        for cluster_id, cluster in self.simulator.clusters.items():
+            hosts = frozenset(h.name for h in cluster.hosts)
+            blocking = [p.message for p in self.simulator.plans[cluster_id].problems if p.level == BLOCKING]
+            text = f"contrôle du plan d'arrêt : {' '.join(blocking)}".rstrip(".")
+            found = [Event("controle", engine.WARNING, text)] if hosts and blocking else []
+            problems.append((cluster.name, Target("infrastructure", cluster_id, hosts), found))
+        for source, target, found in problems:
+            if event := self.reminders.due(rules, target, found, now):
+                log.info("%s: %s", source, event.message)
+                self.alerter.publish(source, event)
