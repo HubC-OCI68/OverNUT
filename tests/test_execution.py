@@ -11,6 +11,7 @@ from test_simulation import DUE, OK, db  # noqa: F401
 
 from overnut.crypto import Vault
 from overnut.db import Database
+from overnut.engine import State, Trigger
 from overnut.infra import execution, simulation
 from overnut.infra import vsphere_actions as esxi
 from overnut.infra.planner import Vm
@@ -251,6 +252,21 @@ def test_database_of_the_previous_version(tmp_path):
         database = Database(path, Vault("k" * 40))
         assert database.runs(1)[0]["real"] == 0
         database.close()
+
+
+async def test_overnut_waits_for_the_other_real_runs(db, hosts, monkeypatch):  # noqa: F811
+    sim = start(db, hosts)
+    db.save_cluster(config(name="Autre", hosts=[host("C")], last_host="C", overnut_vm=""))
+    sim.reload()
+    gate, original = threading.Event(), hosts.stop_host
+    monkeypatch.setattr(esxi, "stop_host", lambda t, *a: (t.name != "C" or gate.wait(5)) and original(t, *a))
+    both = State(power="batterie", triggers={"1": Trigger(True, "x"), "2": Trigger(True, "x")})
+    sim.tick({1: both}, 5)
+    await until(lambda: any("attente de la fin" in e["message"] for e in db.events()))
+    assert "A" not in hosts.log
+    gate.set()
+    await finish(sim)
+    assert hosts.log.index("C") < hosts.log.index("A") and hosts.log[-1] == "A"
 
 
 # Ordres envoyés à un hôte, avec une session factice

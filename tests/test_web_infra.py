@@ -152,3 +152,19 @@ async def test_manual_shutdown_freezes_the_configuration(app, armable, monkeypat
     text = (await armable.get(page)).text
     assert "annulée" in text and "Annuler la séquence" not in text
     assert (await armable.post("/infrastructures/1/annuler")).status_code == 409
+
+
+async def test_own_thresholds_form(app, infra):  # noqa: F811
+    text = (await infra.get("/infrastructures/1")).text
+    assert text.count("réglage général") == 3
+    change = CLUSTER | {"last_host": "ESX 1", "max_battery_s": "120", "min_charge": "0", "min_runtime_s": ""}
+    assert (await infra.post("/infrastructures/1/modifier", data=change)).status_code == 303
+    cluster = app.state.db.get_cluster(1)
+    assert (cluster.max_battery_s, cluster.min_charge, cluster.min_runtime_s) == (120, 0, None)
+    text = (await infra.get("/infrastructures/1")).text
+    assert "Plus de 2 min sur batterie" in text and text.count("propre à cette infrastructure") == 2
+    assert 'name="min_charge" min="0" max="100" value="0"' in (await infra.get("/infrastructures/1/modifier")).text
+    await infra.post("/infrastructures/1/modifier", data=change | {"max_battery_s": "", "min_charge": ""})
+    assert app.state.db.get_cluster(1).max_battery_s is None
+    refused = await infra.post("/infrastructures/1/modifier", data=change | {"min_charge": "150"})
+    assert refused.status_code == 400

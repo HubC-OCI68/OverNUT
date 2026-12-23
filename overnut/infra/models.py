@@ -83,6 +83,10 @@ class Cluster(BaseModel):
     vm_force: bool = False
     datacore_timeout_s: int = Field(default=600, ge=10, le=7200)
     host_timeout_s: int = Field(default=600, ge=10, le=7200)
+    # Seuils d'arrêt propres à cette infrastructure. Sans valeur, le seuil général s'applique.
+    max_battery_s: int | None = Field(default=None, ge=10, le=86400)
+    min_charge: int | None = Field(default=None, ge=0, le=100)
+    min_runtime_s: int | None = Field(default=None, ge=0, le=86400)
     hosts: list[Host] = []
     groups: list[VmGroup] = []
 

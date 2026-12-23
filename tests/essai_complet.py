@@ -74,7 +74,8 @@ def main() -> None:
     shown = wait("certificat ESXi inconnu signalé",
                  lambda: re.search(r"enregistrez-la : ([0-9A-F:]{95})", http.get("/infrastructures/1").text))
     http.post("/infrastructures/1/hotes/ESXi/modifier", data=esxi | {"fingerprint": shown.group(1)})
-    limits = {"name": "Essai", "vm_timeout_s": 10, "datacore_timeout_s": 10, "host_timeout_s": 10}
+    limits = {"name": "Essai", "vm_timeout_s": 10, "datacore_timeout_s": 10, "host_timeout_s": 10,
+              "min_charge": 55}
     http.post("/infrastructures/1/modifier", data=limits)
     wait("inventaire ESXi lu", lambda: "ha-host_VM0" in http.get("/infrastructures/1").text)
 
@@ -84,6 +85,7 @@ def main() -> None:
     wait("passage sur batterie", lambda: state()["etat"] == "batterie")
     wait("condition d'arrêt atteinte", lambda: state()["arret_requis"])
     print("    motif :", state()["raison_arret"])
+    assert "seuil de 55 %" in state()["raison_arret"]  # celui de l'infrastructure, pas les 50 % généraux
     wait("simulation d'arrêt déroulée", lambda: happened("simulation_fin"))
     wait("batterie faible", lambda: happened("batterie_faible"), 120)
     compose("exec", "-T", "simulateur", "ups-sim", "retour")

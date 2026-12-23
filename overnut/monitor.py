@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 from . import engine, nutconf
 from .alerts import Alerter
@@ -111,9 +111,7 @@ class Monitor:
             limits = Thresholds(**self.db.thresholds().model_dump())
             for live in targets:
                 if self.live.get(live.ups.id) is live:
-                    # L'autonomie doit couvrir la séquence d'arrêt, en plus de la marge réglée.
-                    needed = self.simulator.duration_for(live.ups.id)
-                    self._update(live, replace(limits, min_runtime_s=limits.min_runtime_s + needed))
+                    self._update(live, limits, self.simulator.limits_for(live.ups.id, limits))
             self.simulator.tick({ups_id: live.state for ups_id, live in self.live.items()}, time.monotonic())
             self.last_poll = time.monotonic()
             if self.last_poll - self._last_purge > PURGE_S:
@@ -134,14 +132,14 @@ class Monitor:
             for live in targets:
                 live.variables, live.error = {}, f"service NUT injoignable ({type(exc).__name__})"
 
-    def _update(self, live: Live, limits: Thresholds) -> None:
+    def _update(self, live: Live, limits: Thresholds, special: dict[str, Thresholds]) -> None:
         now = time.monotonic()
         flags = frozenset(live.variables.get("ups.status", "").split())
         reachable = bool(flags) and "WAIT" not in flags
         if not reachable and not live.error:
             live.error = "en attente des premières mesures"
         reading = Reading(reachable, flags, live.charge, live.runtime_s)
-        events = engine.step(live.state, reading, now - live.last_step, limits)
+        events = engine.step(live.state, reading, now - live.last_step, limits, special)
         live.last_step = now
         for event in events:
             self.publish(live.ups.title, event)

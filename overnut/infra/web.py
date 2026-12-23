@@ -7,8 +7,10 @@ from types import SimpleNamespace
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import ValidationError
 
+from ..engine import Thresholds
 from .models import DATACORE, KINDS, Cluster, Host, VmGroup
 from .planner import Inventory
+from .simulation import OWN_LIMITS
 
 SECRETS = ("password", "dc_password")
 
@@ -60,20 +62,25 @@ def register(app: FastAPI, ctx: SimpleNamespace) -> None:
             inventory=simulator.inventories.get(cluster_id, Inventory()), runs=db.runs(cluster_id),
             refreshing=cluster_id in simulator.refreshing, live=simulator.is_live(cluster),
             refusals=simulator.refusals(cluster), allowed=simulator.allowed,
+            general=general_limits(), limits=simulator.limits(cluster, general_limits()),
             ups_names={u.id: u.title for u in db.list_ups()},
         )
 
     # Infrastructure
 
+    def general_limits() -> Thresholds:
+        return Thresholds(**db.thresholds().model_dump())
+
     def cluster_form(request: Request, values: dict, cluster: Cluster | None, errors=()):
         return page(request, "infrastructure_form.html", 400 if errors else 200, v=values, c=cluster,
-                    errors=list(errors), kinds=KINDS)
+                    errors=list(errors), kinds=KINDS, general=general_limits())
 
     async def store_cluster(request: Request, user, existing: Cluster | None):
         form = await form_of(request)
         allowed = ("name", "kind", "last_host", "overnut_vm", "vm_timeout_s", "datacore_timeout_s", "host_timeout_s")
+        own = {k: form.get(k, "").strip() or None for k in OWN_LIMITS}
         values = {k: form[k].strip() for k in allowed if k in form}
-        values |= {"infra_vms": lines(form.get("infra_vms", "")), "vm_force": "vm_force" in form,
+        values |= own | {"infra_vms": lines(form.get("infra_vms", "")), "vm_force": "vm_force" in form,
                    "failover_cluster": "failover_cluster" in form}
         base = existing.model_dump() if existing else {}
         if existing:

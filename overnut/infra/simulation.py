@@ -9,15 +9,18 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
 
-from ..engine import CRITICAL, INFO, WARNING, Event, State, minutes
+from ..engine import CRITICAL, INFO, WARNING, Event, State, Thresholds, minutes
 from . import vsphere, windows
 from .execution import CANCELLED, DONE, FAILED, INTERRUPTED, RUNNING, Execution, Run, stage_dict
 from .models import Cluster, Host
-from .planner import BLOCKING, DatacoreInfo, Inventory, Plan, build_plan
+from .planner import BLOCKING, DatacoreInfo, Inventory, Plan, Problem, build_plan
+from .planner import WARNING as PLAN_WARNING
 
 log = logging.getLogger(__name__)
 REFRESH_S = 86400
+OWN_LIMITS = ("max_battery_s", "min_charge", "min_runtime_s")
 LOCK = "OVERNUT_ALLOW_SHUTDOWN"
 
 
@@ -76,6 +79,7 @@ class Simulator:
         self.clusters = {c.id: c for c in self.db.list_clusters()}
         self.inventories = {i: self.inventories.get(i) or self.db.load_inventory(i) for i in self.clusters}
         self.plans = {i: build_plan(c, self.inventories[i]) for i, c in self.clusters.items()}
+        self._warn_shared_overnut()
         self.active = {i: run for i, run in self.active.items() if i in self.clusters}
 
     def close_interrupted(self) -> None:
@@ -89,12 +93,25 @@ class Simulator:
                     self._say(cluster, "interrompue", CRITICAL if real else WARNING,
                               "séquence interrompue par l'arrêt d'OverNUT.", real)
 
-    def duration_for(self, ups_id: int) -> int:
-        """Durée de la plus longue séquence qui dépend de cet onduleur."""
-        return max(
-            (self.plans[i].duration_s for i, c in self.clusters.items() if any(ups_id in h.ups_ids for h in c.hosts)),
-            default=0,
-        )
+    def _warn_shared_overnut(self) -> None:
+        """OverNUT s'éteint avec l'infrastructure qui le porte, et ne peut plus arrêter les autres."""
+        for i, cluster in self.clusters.items():
+            others = [c.name for j, c in self.clusters.items() if j != i and c.hosts]
+            if cluster.overnut_vm and others:
+                self.plans[i].problems.append(Problem(PLAN_WARNING, (
+                    f"OverNUT s'arrête avec cette infrastructure. Réglez des seuils qui arrêtent les autres avant "
+                    f"elle : {', '.join(others)}.")))
+
+    def limits(self, cluster: Cluster, general: Thresholds) -> Thresholds:
+        """Seuils d'une infrastructure. L'autonomie doit couvrir sa séquence d'arrêt, en plus de la marge."""
+        own = {k: v for k in OWN_LIMITS if (v := getattr(cluster, k)) is not None}
+        result = replace(general, label=cluster.name, **own)
+        return replace(result, min_runtime_s=result.min_runtime_s + self.plans[cluster.id].duration_s)
+
+    def limits_for(self, ups_id: int, general: Thresholds) -> dict[str, Thresholds]:
+        """Seuils de chaque infrastructure alimentée par cet onduleur."""
+        return {str(i): self.limits(c, general) for i, c in self.clusters.items()
+                if any(ups_id in h.ups_ids for h in c.hosts)}
 
     def refresh_if_old(self) -> None:
         for cluster_id in self.clusters:
@@ -109,10 +126,11 @@ class Simulator:
         self.refreshing.add(cluster_id)
         self._spawn(self._refresh(cluster))
 
-    def _spawn(self, work: Coroutine) -> None:
+    def _spawn(self, work: Coroutine) -> asyncio.Task:
         task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
     async def _refresh(self, cluster: Cluster) -> None:
         try:
@@ -202,7 +220,7 @@ class Simulator:
 
     def _tick_cluster(self, cluster: Cluster, states: dict[int, State], elapsed: float) -> None:
         self._write_cache(cluster, states)
-        at_risk = frozenset(h.name for h in cluster.hosts if lacking(h, states, lambda s: s.shutdown_due))
+        at_risk = frozenset(h.name for h in cluster.hosts if lacking(h, states, lambda s: s.due_for(str(cluster.id))))
         self._handled[cluster.id] = self._handled.get(cluster.id, frozenset()) & at_risk
         run = self.active.get(cluster.id)
         if run is None:
@@ -287,7 +305,7 @@ class Simulator:
         self._handled[cluster.id] = self._handled.get(cluster.id, frozenset()) | targets
         self._say(cluster, "debut", CRITICAL, f"début de la séquence d'arrêt ({reason}) pour "
                   f"{', '.join(sorted(targets))}. Durée maximale : {minutes(plan.duration_s)}.", True)
-        self._spawn(self._carry_out(run))
+        run.task = self._spawn(self._carry_out(run))
         return run
 
     async def _carry_out(self, run: Run) -> None:
@@ -295,7 +313,7 @@ class Simulator:
         status = FAILED
         try:
             execution = Execution(run, read_inventory, lambda *a: self._save(run, *a),
-                                  lambda text: self._note(cluster, text, True))
+                                  lambda text: self._note(cluster, text, True), lambda: self._others_done(run))
             status = await execution.perform(self.inventories[cluster.id])
         except Exception:
             log.exception("arrêt réel")
@@ -311,6 +329,16 @@ class Simulator:
             self._say(cluster, "fin", CRITICAL, f"séquence terminée, à vérifier : {', '.join(run.failures)}.", True)
         else:
             self._say(cluster, "fin", INFO, "séquence d'arrêt terminée.", True)
+
+    async def _others_done(self, run: Run) -> None:
+        """Avant d'éteindre OverNUT, laisse finir les arrêts réels des autres infrastructures."""
+        others = [r for r in self.active.values() if r is not run and r.real]
+        if not others:
+            return
+        names = ", ".join(r.cluster.name for r in others)
+        self._note(run.cluster, f"attente de la fin des autres arrêts avant d'éteindre OverNUT : {names}.", True)
+        limit = max(sum(s["timeout_s"] for s in r.stages) for r in others)
+        await asyncio.wait([r.task for r in others], timeout=limit)
 
     def shut_down_now(self, cluster_id: int, username: str) -> int:
         """Arrêt réel demandé à la main, pour toute l'infrastructure. L'appelant a vérifié les refus."""

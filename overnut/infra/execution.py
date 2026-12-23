@@ -31,6 +31,7 @@ class Run:
     manual: bool = False  # lancée à la main : le courant présent ne l'annule pas
     stop: Event = field(default_factory=Event)
     failures: list[str] = field(default_factory=list)
+    task: asyncio.Task | None = None  # arrêt réel seulement
 
 
 Read = Callable[[Cluster, Inventory], Awaitable[Inventory]]
@@ -57,8 +58,10 @@ async def read_within_limit(read: Read, cluster: Cluster, previous: Inventory) -
 
 
 class Execution:
-    def __init__(self, run: Run, read: Read, save: Callable[..., None], note: Callable[[str], None]):
+    def __init__(self, run: Run, read: Read, save: Callable[..., None], note: Callable[[str], None],
+                 others_done: Callable[[], Awaitable[None]]):
         self.run, self._read, self._save, self._note = run, read, save, note
+        self._others_done = others_done
         targeted = [h for h in run.cluster.hosts if h.name in run.targets]
         self._hosts = {h.name: h for h in targeted}
         self._scope = run.cluster.model_copy(update={"hosts": targeted})
@@ -156,6 +159,7 @@ class Execution:
             if left:
                 self._note(f"VM encore allumées sur {name}, coupées avec l'hôte : {', '.join(left)}.")
         if overnut and run.cluster.last_host in actions:
+            await self._others_done()
             # OverNUT s'éteint avec cet hôte : tout est enregistré avant l'ordre.
             stage["status"] = DONE
             self._state = (WITH_ERRORS if run.failures else DONE, time.time())

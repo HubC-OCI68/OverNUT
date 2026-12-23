@@ -10,6 +10,15 @@
 <p class="muted">{% if refreshing %}Lecture de l'inventaire en cours, rechargez la page dans un instant.{% elif inventory.ts %}Inventaire lu le <time datetime="{{ inventory.ts | utc }}">{{ inventory.ts | utc }}</time> : {{ inventory.vms | length }} VM. Il est relu chaque jour.{% endif %}</p>
 {% if user.is_admin and c.hosts %}<form method="post" action="{{ base }}/inventaire"><button class="link">Relire l'inventaire</button></form>{% endif %}
 
+<h2>Seuils d'arrêt</h2>
+{% macro origin(name) %} <small>({{ "propre à cette infrastructure" if c[name] is not none else "réglage général" }})</small>{% endmacro %}
+<p>La séquence démarre dès qu'une de ces conditions est atteinte, ou quand l'onduleur signale une batterie faible :</p>
+<ul>
+<li>Plus de {{ limits.max_battery_s | duree }} sur batterie{{ origin("max_battery_s") }}</li>
+<li>Charge sous {{ limits.min_charge }} %{{ origin("min_charge") }}</li>
+<li>Autonomie sous {{ limits.min_runtime_s | duree }}, soit {{ plan.duration_s | duree }} de séquence et {{ (limits.min_runtime_s - plan.duration_s) | duree }} de marge{{ origin("min_runtime_s") }}</li>
+</ul>
+
 <h2>Séquence d'arrêt prévue</h2>
 {% if plan.stages %}{{ stages_table(plan.stages) }}
 <p>Durée maximale : {{ plan.duration_s | duree }}. {% if c.overnut_vm %}OverNUT tourne dans la VM {{ c.overnut_vm }}.{% else %}OverNUT tourne sur une machine tierce.{% endif %}</p>

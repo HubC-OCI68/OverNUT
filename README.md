@@ -13,6 +13,7 @@ encore été essayé sur de vrais hôtes : commencez par une maquette.
 - MIB RFC 1628 par défaut (Eaton Network-MS, M2, M3), autres MIB au choix ou détectées.
 - Tableau de bord, historique de 90 jours, journal.
 - Seuils : durée sur batterie, charge, autonomie, batterie faible, perte de communication.
+- Seuils propres à chaque infrastructure, pour arrêter les moins importantes en premier.
 - Alertes par courriel, webhook et syslog.
 - Calcul de la séquence d'arrêt pour vSphere et Hyper-V, avec DataCore, et contrôle quotidien du plan.
 - Simulation à la demande, ou déclenchée par une vraie coupure.

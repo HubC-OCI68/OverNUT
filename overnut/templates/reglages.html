@@ -5,7 +5,7 @@
 <h1>Réglages</h1>
 {{ errors_box(errors) }}
 <h2>Seuils d'arrêt</h2>
-<p class="muted">Dans cette version, un seuil atteint produit une alerte critique et une simulation d'arrêt. Aucun arrêt n'est lancé.</p>
+<p class="muted">Valeurs générales. Chaque infrastructure peut avoir ses propres seuils, dans sa page de modification.</p>
 <form method="post" action="/reglages/seuils" class="form">
   <label>Durée maximale sur batterie (secondes) <input type="number" name="max_battery_s" min="10" max="86400" value="{{ t.max_battery_s }}"></label>
   <label>Charge minimale (%) <input type="number" name="min_charge" min="0" max="100" value="{{ t.min_charge }}"></label>
