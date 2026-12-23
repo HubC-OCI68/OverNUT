@@ -1,0 +1,64 @@
+name: overnut
+
+services:
+  overnut:
+    build: .
+    image: overnut
+    restart: unless-stopped
+    ports: ["${OVERNUT_HTTPS_PORT:-8443}:8443"]
+    environment:
+      OVERNUT_SECRET_KEY_FILE: /run/secrets/overnut_key
+    secrets: [overnut_key]
+    volumes:
+      - donnees:/data
+      - nut-conf:/etc/overnut-nut
+    networks: [interne, externe]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  nut:
+    build: nut
+    image: overnut-nut
+    restart: unless-stopped
+    volumes:
+      - nut-conf:/etc/overnut-nut:ro
+    networks: [interne, externe]
+    read_only: true
+    tmpfs: ["/run/nut:uid=10001,gid=10001,mode=0700", /tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Faux onduleur, lancé seulement avec : docker compose --profile essai up
+  simulateur:
+    build: simulateur
+    image: overnut-simulateur
+    profiles: [essai]
+    networks: [externe]
+
+  # Faux hôte ESXi, pour essayer les simulations d'arrêt
+  esxi:
+    image: vmware/vcsim:latest
+    command: ["-esx", "-l", "0.0.0.0:443"]
+    user: "0"
+    profiles: [essai]
+    networks: [externe]
+
+networks:
+  interne:
+    internal: true
+  externe:
+
+volumes:
+  donnees:
+  # Contient les identifiants SNMP en clair pour NUT : gardé en mémoire, jamais sur disque.
+  nut-conf:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,uid=10001,gid=10001,mode=0700"
+
+secrets:
+  overnut_key:
+    file: ${OVERNUT_KEY_FILE:-./secrets/overnut.key}

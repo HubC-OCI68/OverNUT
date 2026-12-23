@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box %}
+{% block title %}Connexion{% endblock %}
+{% block content %}
+<div class="narrow"><h1>Connexion</h1>
+{{ errors_box([error] if error else []) }}
+<form method="post" class="form">
+  <label>Utilisateur <input name="username" value="{{ username or '' }}" required autofocus autocomplete="username"></label>
+  <label>Mot de passe <input type="password" name="password" required autocomplete="current-password"></label>
+  <div class="actions"><button class="button">Se connecter</button></div>
+</form></div>
+{% endblock %}

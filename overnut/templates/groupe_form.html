@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_box %}
+{% block title %}Groupe de VM{% endblock %}
+{% block content %}
+<h1>{{ "Modifier" if old else "Ajouter" }} un groupe de VM</h1>
+{{ errors_box(errors) }}
+<form method="post" class="form">
+  <label>Nom <input name="name" value="{{ v.name or '' }}" required maxlength="80"></label>
+  <label>VM <textarea name="vms" rows="8" required>{{ (v.vms or []) | join("\n") }}</textarea><small>Une par ligne. Elles s'arrêtent ensemble.</small></label>
+  <label>Délai d'arrêt (secondes) <input type="number" name="timeout_s" min="10" max="7200" value="{{ v.timeout_s or 300 }}"></label>
+  <label class="check"><input type="checkbox" name="force"{% if v.force %} checked{% endif %}> Forcer l'arrêt après ce délai</label>
+  <div class="actions"><button class="button">Enregistrer</button> <a href="/infrastructures/{{ c.id }}">Annuler</a></div>
+</form>
+{% if known %}<details><summary>VM connues</summary><p>{{ known | join(", ") }}</p></details>{% endif %}
+{% if old %}<form method="post" action="/infrastructures/{{ c.id }}/groupes/{{ old | urlencode }}/supprimer" data-confirm="Supprimer ce groupe ? Ses VM seront arrêtées avec les VM sans groupe."><button class="link danger">Supprimer ce groupe</button></form>{% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stages_table %}
+{% block title %}Simulation{% endblock %}
+{% block content %}
+<div class="title"><h1>Simulation {{ run.id }}</h1><span class="chip">{{ run.status }}</span></div>
+<p><a href="/infrastructures/{{ c.id }}">{{ c.name }}</a> · déclencheur : {{ run.reason }} · <time datetime="{{ run.started | utc }}">{{ run.started | utc }}</time></p>
+<div class="notice"><p>Aucun ordre n'a été envoyé aux hôtes. Chaque étape compte pour son délai maximal.</p></div>
+{{ stages_table(run.stages, true) }}
+{% endblock %}
