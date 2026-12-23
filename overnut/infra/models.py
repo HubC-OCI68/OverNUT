@@ -74,6 +74,7 @@ class Cluster(BaseModel):
     id: int | None = None
     name: str = Field(min_length=1, max_length=80)
     kind: Literal["vsphere", "hyperv"]
+    armed: bool = False  # second verrou des arrêts réels, retiré par toute modification
     failover_cluster: bool = False
     last_host: str = ""
     overnut_vm: str = ""  # vide : OverNUT tourne sur une machine tierce

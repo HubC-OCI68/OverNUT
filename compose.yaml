@@ -8,6 +8,7 @@ services:
     ports: ["${OVERNUT_HTTPS_PORT:-8443}:8443"]
     environment:
       OVERNUT_SECRET_KEY_FILE: /run/secrets/overnut_key
+      OVERNUT_ALLOW_SHUTDOWN: ${OVERNUT_ALLOW_SHUTDOWN:-non}
     secrets: [overnut_key]
     volumes:
       - donnees:/data

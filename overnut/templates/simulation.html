@@ -1,9 +1,17 @@
 {% extends "base.html" %}
 {% from "_macros.html" import stages_table %}
-{% block title %}Simulation{% endblock %}
+{% set kind = "Arrêt réel" if run.real else "Simulation" %}
+{% block title %}{{ kind }}{% endblock %}
+{% block head %}{% if active %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block content %}
-<div class="title"><h1>Simulation {{ run.id }}</h1><span class="chip">{{ run.status }}</span></div>
+<div class="title"><h1>{{ kind }} {{ run.id }}</h1><span class="chip">{{ run.status }}</span></div>
 <p><a href="/infrastructures/{{ c.id }}">{{ c.name }}</a> · déclencheur : {{ run.reason }} · <time datetime="{{ run.started | utc }}">{{ run.started | utc }}</time></p>
+{% if run.real %}
+<div class="error"><p>De vrais ordres d'arrêt sont envoyés dans cette séquence.</p></div>
+{% if can_cancel and user.is_admin %}<form method="post" action="/infrastructures/{{ c.id }}/annuler"><button class="button">Annuler la séquence</button> <span class="muted">Possible jusqu'au premier ordre à un hôte. Les VM déjà arrêtées restent éteintes.</span></form>
+{% elif active %}<p class="muted">Annulation demandée, ou devenue impossible.</p>{% endif %}
+{% else %}
 <div class="notice"><p>Aucun ordre n'a été envoyé aux hôtes. Chaque étape compte pour son délai maximal.</p></div>
+{% endif %}
 {{ stages_table(run.stages, true) }}
 {% endblock %}
