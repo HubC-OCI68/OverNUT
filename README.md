@@ -10,7 +10,7 @@ d'arrêt en simulation. OverNUT n'arrête encore aucune VM ni aucun hôte : le c
 
 - Lecture des onduleurs par [NUT](https://networkupstools.org) en SNMPv3, v2c ou v1.
 - MIB RFC 1628 par défaut (Eaton Network-MS, M2, M3), autres MIB au choix ou détectées.
-- Tableau de bord, historique de 90 jours, journal.
+- Tableau de bord des onduleurs, hôtes et VM, schéma du flux d'énergie, historique de 90 jours, journal.
 - Seuils : durée sur batterie, charge, autonomie, batterie faible, perte de communication.
 - Alertes par courriel, webhook et syslog.
 - Calcul de la séquence d'arrêt pour vSphere et Hyper-V, avec DataCore, et contrôle quotidien du plan.

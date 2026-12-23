@@ -1,0 +1,28 @@
+{% from "_schemas.html" import icone, alimentation %}
+{% for c in infras %}
+<section class="infra">
+  <div class="card-head"><h3>{{ icone("hyperviseur") }} <a id="infra-{{ c.id }}" href="/infrastructures/{{ c.id }}">{{ c.nom }}</a> <small>{{ c.type }}</small></h3>
+  {% if c.plan.blocked %}<span class="chip critical">✕ Plan à corriger</span>{% elif c.plan.problems %}<span class="chip warning">! Plan à vérifier</span>{% else %}<span class="chip good">✓ Plan prêt</span>{% endif %}</div>
+  {% if c.hotes %}
+  <ul class="hosts">
+  {% for h in c.hotes %}
+    {% set on = h.vms | selectattr("allumee") | list | length %}
+    <li class="host">
+      <div class="card-head"><h4>{{ icone("serveur") }} {{ h.nom }}</h4>{{ alimentation(h.alimentation) }}</div>
+      {% if h.onduleurs %}<p class="feeds">{% for o in h.onduleurs %}<span>{{ icone("onduleur") }} {{ o.titre }} <small>({{ o.etat }})</small></span>{% endfor %}</p>{% endif %}
+      {% if h.datacore %}<p>{{ icone("stockage") }} Serveur DataCore{% if h.datacore_etat %} <small>({{ "illisible" if h.datacore_etat.error else h.datacore_etat.state }})</small>{% endif %}</p>{% endif %}
+      {% if h.dernier %}<p class="muted">Arrêté en dernier</p>{% endif %}
+      {% if h.erreur %}<p class="host-error">Lecture impossible : {{ h.erreur }}{% if h.vms %} VM de la dernière lecture réussie.{% endif %}</p>{% endif %}
+      {% if h.vms %}
+      <details id="vms-{{ c.id }}-{{ loop.index }}"{% if h.vms | length <= 12 %} open{% endif %}>
+        <summary id="vms-{{ c.id }}-{{ loop.index }}-titre">{{ h.vms | length }} VM, dont {{ on }} allumée{{ "s" if on > 1 }}</summary>
+        <ul class="vms">{% for vm in h.vms %}<li{% if not vm.allumee %} class="off"{% endif %}>{{ icone("stockage" if vm.role == "DataCore" else "vm") }} <span>{{ vm.nom }}{% if vm.role %} <small>{{ vm.role }}</small>{% endif %}{% if not vm.allumee %} <small>éteinte</small>{% endif %}</span></li>{% endfor %}</ul>
+      </details>
+      {% elif c.lu and not h.erreur %}<p class="muted">Aucune VM.</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  <p class="muted">{% if c.lu %}Hôtes et VM lus le <time datetime="{{ c.lu | utc }}">{{ c.lu | utc }}</time>. L'alimentation est suivie en direct.{% else %}Inventaire pas encore lu.{% endif %}</p>
+  {% else %}<p class="muted">Aucun hôte n'est configuré.</p>{% endif %}
+</section>
+{% endfor %}

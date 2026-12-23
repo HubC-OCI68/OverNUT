@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import Callable
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import ValidationError
@@ -15,6 +16,12 @@ SECRETS = ("password", "dc_password")
 
 def lines(text: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def came_from_dashboard(request: Request) -> bool:
+    """Le bouton « Retour » ramène à la page d'où l'on vient : tableau de bord ou liste."""
+    origin = urlsplit(request.headers.get("referer", ""))
+    return origin.netloc == request.headers.get("host") and origin.path == "/"
 
 
 def register(app: FastAPI, ctx: SimpleNamespace) -> None:
@@ -48,6 +55,7 @@ def register(app: FastAPI, ctx: SimpleNamespace) -> None:
         cluster = find(cluster_id)
         return page(
             request, "infrastructure.html", c=cluster, plan=simulator.plans[cluster_id], kinds=KINDS,
+            from_dashboard=came_from_dashboard(request),
             inventory=simulator.inventories.get(cluster_id, Inventory()), runs=db.runs(cluster_id),
             refreshing=cluster_id in simulator.refreshing, ups_names={u.id: u.title for u in db.list_ups()},
         )

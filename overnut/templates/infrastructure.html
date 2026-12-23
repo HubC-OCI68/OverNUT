@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import problems_list, stages_table %}
+{% from "_schemas.html" import retour %}
 {% block title %}{{ c.name }}{% endblock %}
 {% block content %}
+{{ retour("/", "au tableau de bord") if from_dashboard else retour("/infrastructures", "aux infrastructures") }}
 {% set base = "/infrastructures/%s" % c.id %}
 <div class="title"><h1>{{ c.name }}</h1><span class="chip">{{ kinds[c.kind] }}</span>{% if user.is_admin %}<a class="button" href="{{ base }}/modifier">Modifier</a>{% endif %}</div>
 

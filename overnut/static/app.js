@@ -9,18 +9,31 @@ function localTimes(root) {
 }
 localTimes(document);
 
-// Tableau de bord : relu toutes les 5 secondes.
+// Tableau de bord et état d'un onduleur : relus toutes les 5 secondes.
 const live = document.querySelector("[data-refresh]");
 if (live) {
   const offline = document.getElementById("offline");
+  let shown = null;
+  // Remplace le contenu sans refermer les listes ouvertes ni perdre l'élément actif au clavier.
+  const replace = (html) => {
+    const opened = new Map([...live.querySelectorAll("details[id]")].map((node) => [node.id, node.open]));
+    const active = live.contains(document.activeElement) ? document.activeElement.id : "";
+    live.innerHTML = html; // HTML échappé par le serveur
+    localTimes(live);
+    for (const node of live.querySelectorAll("details[id]")) {
+      if (opened.has(node.id)) node.open = opened.get(node.id);
+    }
+    if (active) document.getElementById(active)?.focus({ preventScroll: true });
+  };
   setInterval(async () => {
-    if (document.hidden || live.contains(document.activeElement)) return;
+    if (document.hidden) return;
     try {
       const response = await fetch(live.dataset.refresh, { signal: AbortSignal.timeout(4000) });
       if (response.redirected) return location.reload();
       if (!response.ok) throw new Error(response.status);
-      live.innerHTML = await response.text(); // HTML échappé par le serveur
-      localTimes(live);
+      const html = await response.text();
+      if (html !== shown) replace(html);
+      shown = html;
       offline.hidden = true;
     } catch {
       offline.hidden = false;

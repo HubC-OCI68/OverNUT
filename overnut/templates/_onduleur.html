@@ -1,0 +1,15 @@
+{% from "_macros.html" import status %}
+{% from "_schemas.html" import flux %}
+{% if u %}
+{% if u.erreur %}<div class="error" role="alert"><p>Aucune mesure : {{ u.erreur }}. Vérifiez l'adresse, les identifiants SNMP et la MIB.</p></div>{% endif %}
+<figure class="live">
+  <figcaption>Flux d'énergie {{ status(u) }}</figcaption>
+  {{ flux(f) }}
+  <p>{{ f.texte }}</p>
+  <dl>
+    <div><dt>Charge</dt><dd>{{ u.charge | nombre('%') }}</dd></div>
+    <div><dt>Autonomie</dt><dd>{{ u.autonomie_s | duree }}</dd></div>
+    <div><dt>Puissance utilisée</dt><dd>{{ u.puissance | nombre('%') }}</dd></div>
+  </dl>
+</figure>
+{% else %}<p><span class="chip">Désactivé</span></p>{% endif %}
